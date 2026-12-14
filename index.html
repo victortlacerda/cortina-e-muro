@@ -103,6 +103,7 @@
   .dact{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:14px}
   .dact .note{margin-right:auto}
 
+  .sw{display:inline-block;width:10px;height:10px;border-radius:3px;border:1px solid #9fb3d1;margin-right:5px;vertical-align:-1px}
   .chart{position:relative}
   .chart svg.cs{cursor:crosshair;display:block}
   .ctb{position:absolute;top:6px;right:6px;display:flex;gap:4px;opacity:0;transition:opacity .15s}
@@ -171,6 +172,17 @@
       <h2>Sobrecargas</h2>
       <div class="row"><label>Sobrecarga no topo q</label><input type="number" id="q" value="10" step="any" min="0"> kPa</div>
       <div class="row"><label id="lblQP">Sobrecarga no fundo da vala qp</label><input type="number" id="qP" value="0" step="any" min="0"> kPa</div>
+    </div>
+
+    <div class="card only-cortina">
+      <h2>Nível d'água</h2>
+      <label class="chk"><input type="checkbox" id="naOn"> Considerar nível d'água (pressão hidrostática, sem percolação)</label>
+      <div id="naBox" style="display:none">
+        <div class="row"><label>NA lado ativo: profundidade a partir do topo</label><input type="number" id="naA" value="2" step="any" min="0"> m</div>
+        <div class="row"><label>NA lado passivo: profundidade abaixo do fundo da escavação</label><input type="number" id="naP" value="0" step="any" min="0"> m</div>
+        <div class="row"><label>Peso específico da água γw</label><input type="number" id="gw" value="10" step="any" min="1"> kN/m³</div>
+        <div class="note">Abaixo do NA, o γ da camada é tratado como γ saturado e a tensão efetiva usa γ′ = γ − γw. O empuxo de terra usa σ′v e a pressão da água u = γw·(z − z<sub>NA</sub>) é somada a cada lado.</div>
+      </div>
     </div>
 
     <div class="card">
@@ -359,7 +371,21 @@ function valueAt(pts,z){
 function calcEmpuxos(inp){
   const {method,H,D,q,qP,deltaA,deltaP,beta,cutTension,pp1zero}=inp;
   const total=H+D, warn=[];
-  const res={method,H,D,total,warn,rowsA:[],rowsP:[],ptsA:[],ptsP:[],kA:[],kP:[]};
+  // Nivel d'agua (hidrostatico, sem percolacao). zA: profundidade do NA a partir
+  // do topo do terreno ativo; zP: profundidade do NA abaixo do nivel da escavacao.
+  // Abaixo do NA o gama da camada e tratado como gama saturado: gama' = gama - gw.
+  const W=inp.na&&inp.na.on?inp.na:null, gw=W?(W.gw>0?W.gw:10):0;
+  const zwA=W?Math.max(0,+W.zA||0):Infinity, zwP=W?Math.max(0,+W.zP||0):Infinity;
+  const res={method,H,D,total,warn,rowsA:[],rowsP:[],ptsA:[],ptsP:[],kA:[],kP:[],
+    water:W?{gw,zA:zwA,zP:zwP}:null};
+  const uAt=(z,zw)=>W?gw*Math.max(0,z-zw):0;
+  const split=(z1,z2,zw)=>(zw>z1+1e-9&&zw<z2-1e-9)?[[z1,zw],[zw,z2]]:[[z1,z2]];
+  const gSeg=(l,za,zw,side,i)=>{
+    if(!(W&&za>=zw-1e-9)) return l.g;
+    const gs=l.g-gw;
+    if(gs<=0) warn.push(`${side}${i+1}: γ ≤ γw abaixo do NA (γ′ ≤ 0). Informe o γ saturado da camada.`);
+    return Math.max(0,gs);
+  };
 
   /* ---------- LADO ATIVO: z de 0 (topo) ate H+D ---------- */
   let sv=q, firstA=true;
@@ -369,28 +395,33 @@ function calcEmpuxos(inp){
     res.kA.push({i:b.i,phi:l.phi,...k});
     const t2c=2*l.c*Math.sqrt(k.Kc);
     const mk=(pos,z,svz)=>{
-      const t1=svz*k.K, raw=t1-t2c;
-      return {layer:'A'+(b.i+1),pos,z,sv:svz,t1,t2c,raw,
-              val:cutTension?Math.max(0,raw):raw,K:k.K,Kc:k.Kc,c:l.c,g:l.g};
+      const t1=svz*k.K, raw=t1-t2c, u=uAt(z,zwA), eff=cutTension?Math.max(0,raw):raw;
+      return {layer:'A'+(b.i+1),pos,z,sv:svz,t1,t2c,raw,u,eff,val:eff+u,K:k.K,Kc:k.Kc,c:l.c,g:l.g};
     };
-    const top=mk('topo',b.z1,sv);
-    const svBase=sv+l.g*(b.z2-b.z1);
-    const base=mk('base',b.z2,svBase);
-    res.rowsA.push(top,base);
-    res.ptsA.push({z:top.z,v:top.val});
-    // Pa1 negativo na 1a camada: com paLinear (padrao da folha) o diagrama
-    // parte de Pa1 = 0 no topo e vai em linha reta ate o valor da base;
-    // sem paLinear corta no ponto exato em que o empuxo zera (z0).
-    const linearTop=!!(cutTension&&inp.paLinear&&firstA&&top.raw<0);
-    if(linearTop) res.linearTop=true;
-    if(cutTension&&top.raw*base.raw<0&&!linearTop){  // cruza o zero dentro da camada
-      const t=top.raw/(top.raw-base.raw);
-      const zc=b.z1+t*(b.z2-b.z1);
-      res.ptsA.push({z:zc,v:0});
-      res.z0=zc;
-    }
-    res.ptsA.push({z:base.z,v:base.val});
-    sv=svBase;firstA=false;
+    const segs=split(b.z1,b.z2,zwA);
+    segs.forEach(([za,zb],si)=>{
+      const g_=gSeg(l,za,zwA,'A',b.i);
+      const top=mk(si===0?'topo':'NA',za,sv);
+      const svB=sv+g_*(zb-za);
+      const base=mk(si===segs.length-1?'base':'NA',zb,svB);
+      base.gSeg=g_; base.dz=zb-za; base.svPrev=sv;
+      if(si===0){ res.rowsA.push(top); res.ptsA.push({z:top.z,v:top.val}); }
+      res.rowsA.push(base);
+      // Pa1 negativo na 1a camada: com paLinear (padrao da folha) o diagrama
+      // parte de Pa1 = 0 no topo e vai em linha reta ate o valor da base;
+      // sem paLinear corta no ponto exato em que o empuxo zera (z0).
+      const linearTop=!!(cutTension&&inp.paLinear&&firstA&&si===0&&top.raw<0);
+      if(linearTop) res.linearTop=true;
+      if(cutTension&&top.raw*base.raw<0&&!linearTop){  // cruza o zero dentro do trecho
+        const t=top.raw/(top.raw-base.raw);
+        const zc=za+t*(zb-za);
+        res.ptsA.push({z:zc,v:uAt(zc,zwA)});
+        res.z0=zc;
+      }
+      res.ptsA.push({z:base.z,v:base.val});
+      sv=svB;
+    });
+    firstA=false;
   });
 
   /* ---------- LADO PASSIVO: zp de 0 (nivel da escavacao) ate D ---------- */
@@ -403,17 +434,31 @@ function calcEmpuxos(inp){
     res.kP.push({i:b.i,phi:l.phi,...k});
     const t2c=2*l.c*Math.sqrt(k.Kc);
     const mk=(pos,z,svz,zero)=>{
-      const t1=svz*k.K, raw=t1+t2c;
-      return {layer:'P'+(b.i+1),pos,z,sv:svz,t1,t2c,raw,
-              val:zero?0:raw,zeroed:zero,K:k.K,Kc:k.Kc,c:l.c,g:l.g};
+      const t1=svz*k.K, raw=t1+t2c, u=uAt(z,zwP), eff=zero?0:raw;
+      return {layer:'P'+(b.i+1),pos,z,sv:svz,t1,t2c,raw,u,eff,val:eff+u,zeroed:zero,K:k.K,Kc:k.Kc,c:l.c,g:l.g};
     };
-    const top=mk('topo',b.z1,svp,pp1zero&&first);
-    const svBase=svp+l.g*(b.z2-b.z1);
-    const base=mk('base',b.z2,svBase,false);
-    res.rowsP.push(top,base);
-    res.ptsP.push({z:top.z,v:top.val},{z:base.z,v:base.val});
-    svp=svBase;first=false;
+    const segs=split(b.z1,b.z2,zwP);
+    segs.forEach(([za,zb],si)=>{
+      const g_=gSeg(l,za,zwP,'P',b.i);
+      const top=mk(si===0?'topo':'NA',za,svp,pp1zero&&first&&si===0);
+      const svB=svp+g_*(zb-za);
+      const base=mk(si===segs.length-1?'base':'NA',zb,svB,false);
+      base.gSeg=g_; base.dz=zb-za; base.svPrev=svp;
+      if(si===0) res.rowsP.push(top);
+      res.rowsP.push(base);
+      res.ptsP.push({z:top.z,v:top.val},{z:base.z,v:base.val});
+      svp=svB;
+    });
+    first=false;
   });
+
+  // agua: diagramas e resultantes so da pressao hidrostatica
+  if(W){
+    res.uPtsA=zwA<total?[{z:zwA,v:0},{z:total,v:uAt(total,zwA)}]:[];
+    res.uPtsP=zwP<D?[{z:zwP,v:0},{z:D,v:uAt(D,zwP)}]:[];
+    res.EwA=res.uPtsA.length?integrate(res.uPtsA,zwA,total):{E:0,Mt:0,zbar:0};
+    res.EwP=res.uPtsP.length?integrate(res.uPtsP,zwP,D):{E:0,Mt:0,zbar:0};
+  }
 
   // Resultantes
   res.EaH=integrate(res.ptsA,0,H);            // ativo de 0 ate a escavacao
@@ -471,8 +516,11 @@ function bisect(fn,lo,hi,it=70){          // fn(lo)>0, fn(hi)<=0
 function solveFicha(inp,FSp=1,factor=1.2){
   const H=inp.H, Dbig=Math.max(40,6*H);
   const big=calcEmpuxos({...inp,D:Dbig});
-  const ptsA=big.ptsA, ptsP=scalePts(big.ptsP,1/(FSp>0?FSp:1));
-  const out={ok:false,warn:[...big.warn],ptsA,ptsP,H,FSp,factor};
+  const fsd=FSp>0?FSp:1, Wt=big.water;
+  // o FS do passivo reduz so o empuxo de terra; a pressao da agua nao e reduzida
+  const uP=z=>Wt?Wt.gw*Math.max(0,z-Wt.zP):0;
+  const ptsA=big.ptsA, ptsP=big.ptsP.map(p=>({z:p.z,v:(p.v-uP(p.z))/fsd+uP(p.z)}));
+  const out={ok:false,warn:[...big.warn],ptsA,ptsP,H,FSp,factor,water:Wt,uPtsA:big.uPtsA,uPtsP:big.uPtsP};
   const f=Z=>momentC(ptsA,ptsP,H,Z);
 
   if(f(0)<=1e-9){
@@ -889,7 +937,7 @@ function parseMath(src){
     if(t.k==='num')return {t:'r',v:t.v};
     if(t.k==='let')return {t:'r',v:t.v};
     if(t.k==='ch'){
-      let v=t.v;if(v==='-')v='−';if(v==='*')v='⋅';
+      let v=t.v;if(v==='-')v='−';if(v==='*')v='⋅';if(v==="'")v='′';
       return {t:'r',v,op:true};
     }
     if(t.k==='cmd'){
@@ -1099,7 +1147,7 @@ function tableRows(side){
   const L=side==='A'?st.layersA:st.layersP;
   return L.map((l,i)=>{
     const last=i===L.length-1;
-    return `<tr><td>${side}${i+1}</td>
+    return `<tr><td><span class="sw" data-s="${side}" data-i="${i}"></span>${side}${i+1}</td>
       <td><input type="number" step="any" min="0.1" value="${l.t}" data-s="${side}" data-i="${i}" data-k="t" ${last?'disabled title="até o fundo"':''}></td>
       <td><input type="number" step="any" value="${l.phi}" data-s="${side}" data-i="${i}" data-k="phi"></td>
       <td><input type="number" step="any" value="${l.c}" data-s="${side}" data-i="${i}" data-k="c"></td>
@@ -1107,7 +1155,7 @@ function tableRows(side){
       <td>${L.length>1?`<button class="x" data-del="${side}" data-i="${i}">×</button>`:''}</td></tr>`;
   }).join('');
 }
-function renderTables(){ $('tA').innerHTML=tableRows('A'); $('tP').innerHTML=tableRows('P'); }
+function renderTables(){ $('tA').innerHTML=tableRows('A'); $('tP').innerHTML=tableRows('P'); paintSwatches(); }
 
 /* ---------- Resultados (Etapa 2) ---------- */
 const f3=v=>isFinite(v)?v.toFixed(3).replace('.',','):'—';
@@ -1119,16 +1167,28 @@ function getInputs(){
     deltaA:num('deltaA',15),deltaP:num('deltaP',0),beta:num('beta',0),
     cutTension:$('cutTension').checked,paLinear:$('paLinear').checked,pp1zero:$('pp1zero').checked,
     fichaF:Math.max(1,num('fichaF',1.2)),fsP:Math.max(1,num('fsP',1)),
+    na:(st.mode==='cortina'&&$('naOn').checked)?{on:true,zA:Math.max(0,num('naA',0)),zP:Math.max(0,num('naP',0)),gw:Math.max(1,num('gw',10))}:null,
     layersA:st.layersA,layersP:st.layersP};
 }
 
+/* Cores das camadas: solos com os mesmos parametros (phi, c, gama) recebem a
+   mesma cor, nos dois lados, mesmo com nomes diferentes (A2 e P1, por ex.). */
+function soilColors(LA,LP){
+  const map=new Map(), key=l=>`${+l.phi}|${+l.c}|${+l.g}`;
+  const col=l=>{ const k=key(l); if(!map.has(k)) map.set(k,PAL[map.size%PAL.length]); return map.get(k); };
+  return {A:LA.map(col),P:LP.map(col)};
+}
+function paintSwatches(){
+  const sc=soilColors(st.layersA,st.layersP);
+  document.querySelectorAll('.sw[data-s]').forEach(e=>{ const c=sc[e.dataset.s][+e.dataset.i]; if(c) e.style.background=c; });
+}
+
 function pressureTable(rows,side){
-  const sg=side==='A'?'−':'+';
-  const head=side==='A'
-    ?'<th>Ponto</th><th>z (m)</th><th>σv (kPa)</th><th>σv·Ka (kPa)</th><th>2c√Ka (kPa)</th><th>Pa calc. (kPa)</th><th>Pa adotado (kPa)</th>'
-    :'<th>Ponto</th><th>zp (m)</th><th>σv (kPa)</th><th>σv·Kp (kPa)</th><th>2c√Kp (kPa)</th><th>Pp calc. (kPa)</th><th>Pp adotado (kPa)</th>';
+  const w=rows.some(r=>r.u>1e-9)||!!(window.curWater);
+  const K=side==='A'?'Ka':'Kp', P=side==='A'?'Pa':'Pp';
+  const head=`<th>Ponto</th><th>${side==='A'?'z':'zp'} (m)</th><th>${w?'σ′v':'σv'} (kPa)</th><th>${w?'σ′v':'σv'}·${K} (kPa)</th><th>2c√${K} (kPa)</th><th>${P}${w?'′':''} calc. (kPa)</th>${w?'<th>u (kPa)</th>':''}<th>${P} adotado${w?' = '+P+'′ + u':''} (kPa)</th>`;
   return `<div class="tw"><table><thead><tr>${head}</tr></thead><tbody>`+rows.map(r=>
-    `<tr><td>${r.layer} · ${r.pos}</td><td>${f2(r.z)}</td><td>${f2(r.sv)}</td><td>${f2(r.t1)}</td><td>${f2(r.t2c)}</td><td>${f2(r.raw)}</td><td class="hi">${f2(r.val)}${r.zeroed?' <span class="tag2">Pp1=0</span>':(side==='A'&&r.raw<0&&r.val===0?' <span class="tag2">tração→0</span>':'')}</td></tr>`
+    `<tr><td>${r.layer} · ${r.pos}</td><td>${f2(r.z)}</td><td>${f2(r.sv)}</td><td>${f2(r.t1)}</td><td>${f2(r.t2c)}</td><td>${f2(r.raw)}</td>${w?`<td>${f2(r.u)}</td>`:''}<td class="hi">${f2(r.val)}${r.zeroed?' <span class="tag2">Pp1=0</span>':(side==='A'&&r.raw<0&&r.eff===0?' <span class="tag2">tração→0</span>':'')}</td></tr>`
   ).join('')+'</tbody></table></div>';
 }
 
@@ -1139,25 +1199,25 @@ function kTable(list,side,method){
 }
 
 function memoria(res,inp,mode){
-  const L=[];
+  const L=[], W=res.water;
   L.push(mode==='muro'
     ?`MÉTODO: ${res.method==='rankine'?'Rankine':'Coulomb'}   altura total = ${f2(res.total)} m   terreno à frente a ${f2(res.H)} m do topo   Df = ${f2(res.D)} m   q = ${f2(inp.q)} kPa   qp = ${f2(inp.qP)} kPa`
     :`MÉTODO: ${res.method==='rankine'?'Rankine':'Coulomb'}   h = ${f2(res.H)} m   D = ${f2(res.D)} m   q = ${f2(inp.q)} kPa   qp = ${f2(inp.qP)} kPa`);
-  L.push('');
-  L.push('LADO ATIVO  (Pa = σv·Ka − 2c·√Ka)');
-  res.rowsA.forEach((r,i)=>{
-    L.push(`${r.layer} ${r.pos}, z = ${f2(r.z)} m`);
-    L.push(`   σv = ${f2(r.sv)} kPa`);
-    L.push(`   Pa = ${f2(r.sv)}×${f3(r.K)} − 2×${f2(r.c)}×√${f3(r.Kc)} = ${f2(r.t1)} − ${f2(r.t2c)} = ${f2(r.raw)} kPa${r.raw<0&&r.val===0?'  → adotado 0 (tração)':''}`);
+  if(W) L.push(`NÍVEL D'ÁGUA: lado ativo a ${f2(W.zA)} m do topo; lado passivo a ${f2(W.zP)} m abaixo da escavação; γw = ${f2(W.gw)} kN/m³ (abaixo do NA: γ′ = γ − γw; u = γw·(z − zNA))`);
+  const side=(rows,sg,K,P,zl)=>rows.forEach(r=>{
+    L.push(`${r.layer} ${r.pos}, ${zl} = ${f2(r.z)} m`);
+    if(r.gSeg!==undefined) L.push(`   ${W?'σ′v':'σv'} = ${f2(r.svPrev)} + ${f2(r.gSeg)}×${f2(r.dz)} = ${f2(r.sv)} kPa${W&&Math.abs(r.gSeg-r.g)>1e-9?'  (γ′ = '+f2(r.g)+' − '+f2(W.gw)+')':''}`);
+    else L.push(`   ${W?'σ′v':'σv'} = ${f2(r.sv)} kPa`);
+    L.push(`   ${P}${W?'′':''} = ${f2(r.sv)}×${f3(r.K)} ${sg} 2×${f2(r.c)}×√${f3(r.Kc)} = ${f2(r.t1)} ${sg} ${f2(r.t2c)} = ${f2(r.raw)} kPa${sg==='−'&&r.raw<0&&r.eff===0?'  → adotado 0 (tração)':''}${r.zeroed?'  → adotado 0 (Pp1 = 0)':''}`);
+    if(W) L.push(`   u = ${f2(r.u)} kPa   →   ${P} = ${f2(r.eff)} + ${f2(r.u)} = ${f2(r.val)} kPa`);
   });
-  if(res.z0!==undefined) L.push(`   (Pa = 0 em z = ${f2(res.z0)} m)`);
   L.push('');
-  L.push('LADO PASSIVO  (Pp = σv·Kp + 2c·√Kp)  — zp medido a partir do nível da escavação');
-  res.rowsP.forEach(r=>{
-    L.push(`${r.layer} ${r.pos}, zp = ${f2(r.z)} m`);
-    L.push(`   σv = ${f2(r.sv)} kPa`);
-    L.push(`   Pp = ${f2(r.sv)}×${f3(r.K)} + 2×${f2(r.c)}×√${f3(r.Kc)} = ${f2(r.t1)} + ${f2(r.t2c)} = ${f2(r.raw)} kPa${r.zeroed?'  → adotado 0 (Pp1 = 0)':''}`);
-  });
+  L.push(`LADO ATIVO  (Pa = σ${W?'′':''}v·Ka − 2c·√Ka${W?' + u':''})`);
+  side(res.rowsA,'−','Ka','Pa','z');
+  if(res.z0!==undefined) L.push(`   (Pa${W?'′':''} = 0 em z = ${f2(res.z0)} m)`);
+  L.push('');
+  L.push(`LADO PASSIVO  (Pp = σ${W?'′':''}v·Kp + 2c·√Kp${W?' + u':''})  — zp medido a partir do nível da escavação`);
+  side(res.rowsP,'+','Kp','Pp','zp');
   return L.join('\n');
 }
 
@@ -1191,6 +1251,11 @@ function renderResults(inp,fic){
   k+=kv(`Ea total (0 → h+D)`,`${fv(res.EaT.E)}`,'kN/m');
   k+=`<div class="note">atua a ${fv(res.EaT.zbar)} m do topo</div>`;
   k+=kv(`Ep (0 → D)`,`${fv(res.Ep.E)}`,'kN/m');
+  if(res.water){
+    k+=`<div class="note">Empuxos acima já incluem a água.</div>`;
+    k+=kv(`Água lado ativo Ew,a (NA → h+D)`,`${fv(res.EwA.E)}`,'kN/m');
+    k+=kv(`Água lado passivo Ew,p`,`${fv(res.EwP.E)}`,'kN/m');
+  }
   k+=`<div class="note">atua a ${fv(res.Ep.zbar)} m abaixo da escavação</div>`;
   if(res.z0!==undefined) k+=`<div class="note">Profundidade de tração z0 = ${f2(res.z0)} m</div>`;
   if(res.linearTop) k+=`<div class="note">Pa1 = 0: ativo em triângulo de 0 no topo até Pa2 (como na folha)</div>`;
@@ -1255,6 +1320,7 @@ function chartSVG(o,opt={}){
     if(se.pts.length<2) return;
     const pts=se.pts.map(p=>`${X(p.x).toFixed(1)},${Y(p.z).toFixed(1)}`);
     const first=se.pts[0],last=se.pts[se.pts.length-1];
+    if(se.line){ s+=`<polyline points="${pts.join(' ')}" fill="none" stroke="${se.stroke}" stroke-width="${F(1.6)}" stroke-dasharray="6 4"/>`; return; }
     s+=`<polygon points="${pts.join(' ')} ${X(0).toFixed(1)},${Y(last.z).toFixed(1)} ${X(0).toFixed(1)},${Y(first.z).toFixed(1)}" fill="${se.fill}" fill-opacity=".55" stroke="none"/>`;
     s+=`<polyline points="${pts.join(' ')}" fill="none" stroke="${se.stroke}" stroke-width="${F(1.8)}" stroke-linejoin="round"/>`;
   });
@@ -1289,7 +1355,10 @@ function renderDiagPane(inp,fic){
   const Vs=pf.S.map(p=>({x:p.V,z:p.z})), Ms=pf.S.map(p=>({x:p.M,z:p.z}));
   const base={zMax:zC,H,zO,zC};
   const c1=chartSVG({...base,title:'Empuxos',u:'kPa',unit:'kPa  ·  ativo → direita, passivo ← esquerda',
-    series:[{pts:A,fill:'#f6c6a8',stroke:C_ACT,name:'Ativo Pa'},{pts:P,fill:'#b9d3fb',stroke:C_PAS,name:'Passivo Pp',abs:true}]});
+    series:[{pts:A,fill:'#f6c6a8',stroke:C_ACT,name:'Ativo Pa'},{pts:P,fill:'#b9d3fb',stroke:C_PAS,name:'Passivo Pp',abs:true},
+      ...(fic.water?[
+        {pts:clipPts(fic.uPtsA||[],zC).map(p=>({x:p.v,z:p.z})),stroke:'#0b8ec9',name:'Água ativo u',line:true},
+        {pts:clipPts(fic.uPtsP||[],Z).map(p=>({x:-p.v,z:p.z+H})),stroke:'#0b8ec9',name:'Água passivo u',line:true,abs:true}]:[])]});
   const c2=chartSVG({...base,title:'Empuxo líquido',u:'kPa',unit:'kPa  ·  + ativo (empurra p/ a escavação)  − passivo',
     series:[{pts:N,fill:'#cfe0fb',stroke:C_LIN,name:'Líquido'}]});
   const c3=chartSVG({...base,title:'Esforço cortante V',u:'kN/m',unit:'kN/m',
@@ -1562,9 +1631,10 @@ function drawMuro(inp,m){
     <marker id="ard" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#1b2a41"/></marker>
     <pattern id="conc" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#d9e3f4"/><line x1="0" y1="0" x2="0" y2="7" stroke="#7d95bd" stroke-width="1.2"/></pattern>
   </defs>`;
+  const SC=soilColors(st.layersA,st.layersP);
   // aterro (camadas ativas)
   boundaries(st.layersA,Htot).forEach(b=>{
-    const col=PAL[b.i%PAL.length];
+    const col=SC.A[b.i];
     const cuts=[b.z1,b.z2]; if(b.z1<hf-1e-9&&b.z2>hf+1e-9) cuts.splice(1,0,hf);
     for(let k=0;k<cuts.length-1;k++){
       const a=cuts[k],c=cuts[k+1];
@@ -1576,7 +1646,7 @@ function drawMuro(inp,m){
   });
   // solo a frente (camadas passivas) + sobre a ponta
   boundaries(st.layersP,Df).forEach(b=>{
-    const z1=Hexc+b.z1,z2=Hexc+b.z2,col=PAL[(b.i+3)%PAL.length];
+    const z1=Hexc+b.z1,z2=Hexc+b.z2,col=SC.P[b.i];
     const cuts=[z1,z2]; if(z1<zSap-1e-9&&z2>zSap+1e-9) cuts.splice(1,0,zSap);
     for(let k=0;k<cuts.length-1;k++){
       const a=cuts[k],c=cuts[k+1], xr=(c<=zSap+1e-9)?g.Lp:0;
@@ -1587,7 +1657,7 @@ function drawMuro(inp,m){
   });
   // fundacao (abaixo da base)
   const lf=layerAtDepth(st.layersP,Df);
-  o2+=poly([[-Wf,Htot],[xRt,Htot],[xRt,Htot+hFund],[-Wf,Htot+hFund]],PAL[(lf.i+3)%PAL.length]);
+  o2+=poly([[-Wf,Htot],[xRt,Htot],[xRt,Htot+hFund],[-Wf,Htot+hFund]],SC.P[lf.i]);
   o2+=`<text x="${X(xRt)-6}" y="${Y(Htot+hFund)-6}" text-anchor="end" font-size="11" fill="#40526b" ${halo}>Fundação (${m.cap.soil}): φ=${fv(m.cap.phi)}° c=${fv(m.cap.c)} γ=${fv(m.cap.g)}</text>`;
   // terreno
   o2+=`<line x1="${X(backX(0))}" y1="${Y(0)}" x2="${X(xRt)}" y2="${Y(0)}" stroke="#1b2a41" stroke-width="2.5"/>`;
@@ -1683,6 +1753,8 @@ function showTab(name){
 }
 
 function update(){
+  $('naBox').style.display=$('naOn').checked?'block':'none';
+  paintSwatches();
   if(st.mode==='muro'){ updateMuro(); return; }
   const inp=getInputs();
   const fic=solveFicha(inp,inp.fsP,inp.fichaF);
@@ -1710,10 +1782,11 @@ function draw(){
     <marker id="ard" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#1b2a41"/></marker>
     <pattern id="hat" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#4b6ea8"/><line x1="0" y1="0" x2="0" y2="6" stroke="#fff" stroke-width="1.5"/></pattern>
   </defs>`;
+  const SC=soilColors(st.layersA,st.layersP);
   // camadas ativas (direita)
   boundaries(st.layersA,T).forEach(b=>{
     const ya=y0+b.z1*s, yb=y0+b.z2*s, tx=wr+40;
-    o+=`<rect x="${wr}" y="${ya}" width="${xr-wr}" height="${yb-ya}" fill="${PAL[b.i%PAL.length]}" stroke="#9fb3d1" stroke-width=".6"/>`;
+    o+=`<rect x="${wr}" y="${ya}" width="${xr-wr}" height="${yb-ya}" fill="${SC.A[b.i]}" stroke="#9fb3d1" stroke-width=".6"/>`;
     if(yb-ya>34){
       o+=`<text x="${tx}" y="${ya+16}" font-size="12" fill="#1b2a41" font-weight="600">A${b.i+1} <tspan font-weight="400" fill="#6b7c93" font-size="11">(z = ${f2(b.z1)} → ${f2(b.z2)} m)</tspan></text>
       <text x="${tx}" y="${ya+31}" font-size="11" fill="#40526b">φ=${b.l.phi}°  c=${b.l.c} kPa  γ=${b.l.g} kN/m³</text>`;
@@ -1724,7 +1797,7 @@ function draw(){
   // camadas passivas (esquerda)
   boundaries(st.layersP,Dd).forEach(b=>{
     const ya=yE+b.z1*s, yb=yE+b.z2*s;
-    o+=`<rect x="${xl}" y="${ya}" width="${wl-xl}" height="${yb-ya}" fill="${PAL[(b.i+3)%PAL.length]}" stroke="#9fb3d1" stroke-width=".6"/>`;
+    o+=`<rect x="${xl}" y="${ya}" width="${wl-xl}" height="${yb-ya}" fill="${SC.P[b.i]}" stroke="#9fb3d1" stroke-width=".6"/>`;
     if(yb-ya>34){
       o+=`<text x="${xl+10}" y="${ya+16}" font-size="12" fill="#1b2a41" font-weight="600">P${b.i+1} <tspan font-weight="400" fill="#6b7c93" font-size="11">(zp = ${f2(b.z1)} → ${f2(b.z2)} m)</tspan></text>
       <text x="${xl+10}" y="${ya+31}" font-size="11" fill="#40526b">φ=${b.l.phi}°  c=${b.l.c} kPa  γ=${b.l.g}</text>`;
@@ -1736,6 +1809,24 @@ function draw(){
   o+=`<line x1="${wr}" y1="${y0}" x2="${xr}" y2="${y0}" stroke="#1b2a41" stroke-width="2.5"/>`;
   o+=`<line x1="${xl}" y1="${yE}" x2="${wl}" y2="${yE}" stroke="#1b2a41" stroke-width="2.5"/>`;
   o+=`<line x1="${xl-10}" y1="${y0}" x2="${wl}" y2="${y0}" stroke="#8aa0c0" stroke-dasharray="6 5"/>`;
+  // nivel d'agua
+  if($('naOn').checked){
+    const CW='#1f6feb';
+    // rotulo: triangulo sobre a linha e texto logo abaixo, encostado no lado da parede ou da borda
+    const naMark=(x1,x2,yy,lab,lx,anchor)=>{
+      if(yy>yB+1e-6) return '';
+      const tx=anchor==='end'?lx-10:lx+10;
+      return `<rect x="${x1}" y="${yy}" width="${x2-x1}" height="${yB-yy}" fill="${CW}" opacity=".07"/>
+        <line x1="${x1}" y1="${yy}" x2="${x2}" y2="${yy}" stroke="${CW}" stroke-width="1.6" stroke-dasharray="9 4"/>
+        <path d="M ${lx-7} ${yy-13} L ${lx+7} ${yy-13} L ${lx} ${yy-2} Z" fill="${CW}"/>
+        <line x1="${lx-5}" y1="${yy+4}" x2="${lx+5}" y2="${yy+4}" stroke="${CW}" stroke-width="1.3"/>
+        <line x1="${lx-3}" y1="${yy+8}" x2="${lx+3}" y2="${yy+8}" stroke="${CW}" stroke-width="1.3"/>
+        <text x="${tx}" y="${yy+14}" font-size="11" font-weight="700" fill="${CW}" text-anchor="${anchor}" stroke="#fff" stroke-width="3" paint-order="stroke">${lab}</text>`;
+    };
+    const zA=Math.max(0,num('naA',0)), zP=Math.max(0,num('naP',0));
+    o+=naMark(wr,xr,y0+zA*s,`NA ativo (${f2(zA)} m)`,xr-14,'end');
+    o+=naMark(xl,wl,yE+zP*s,`NA passivo (${f2(zP)} m)`,wl-14,'end');
+  }
   // parede
   o+=`<rect x="${wl}" y="${y0}" width="${ww}" height="${yB-y0}" fill="url(#hat)" stroke="#154ea8" stroke-width="1.5"/>`;
 
@@ -1872,6 +1963,7 @@ function getState(){
   return {versao:4,mode:st.mode,method:st.method,H:num('H',5),D:num('D',4),q:num('q',0),qP:num('qP',0),
     cutTension:$('cutTension').checked,paLinear:$('paLinear').checked,pp1zero:$('pp1zero').checked,
     fichaF:num('fichaF',1.2),fsP:num('fsP',1),
+    na:{on:$('naOn').checked,zA:num('naA',2),zP:num('naP',0),gw:num('gw',10)},
     deltaA:num('deltaA',15),deltaP:num('deltaP',0),beta:num('beta',0),
     layersA:st.lay.cortina.A,layersP:st.lay.cortina.P,lay:st.lay,muro,info:reportInfo()};
 }
@@ -1902,6 +1994,8 @@ $('fileIn').onchange=ev=>{
       if(d.cutTension!==undefined) $('cutTension').checked=d.cutTension;
       if(d.pp1zero!==undefined) $('pp1zero').checked=d.pp1zero;
       if(d.paLinear!==undefined) $('paLinear').checked=d.paLinear;
+      $('naOn').checked=!!(d.na&&d.na.on);
+      if(d.na){ $('naA').value=d.na.zA; $('naP').value=d.na.zP; $('gw').value=d.na.gw; }
       document.querySelectorAll('#method button').forEach(b=>b.classList.toggle('on',b.dataset.m===st.method));
       $('coulombBox').style.display=st.method==='coulomb'?'block':'none';
       refresh();
@@ -1951,6 +2045,13 @@ function rpLayers(d,inp,mode){
 function rpTheory(d,inp){
   d.p('As tensões horizontais são calculadas por camada, a partir da tensão vertical efetiva $\\sigma_v$ (sobrecarga mais peso próprio das camadas acima):');
   d.eq(LX`\sigma_v = q + \sum \gamma_i\, h_i`);
+  if(inp.na){
+    d.p('Com nível d\'água (pressão hidrostática, sem percolação), o empuxo de terra usa a tensão vertical efetiva e a pressão da água é somada em cada lado. Abaixo do NA, o $\\gamma$ informado da camada é tratado como peso específico saturado:');
+    d.eqs([LX`\sigma'_v = q + \sum \gamma_i h_i\ (\text{acima do NA}) + \sum (\gamma_i - \gamma_w) h_i\ (\text{abaixo do NA})`,
+           LX`u = \gamma_w\,(z - z_{NA})`,
+           LX`P_a = \sigma'_v\, K_a - 2c\sqrt{K_a} + u`,LX`P_p = \sigma'_v\, K_p + 2c\sqrt{K_p} + u`]);
+    if(inp.fsP&&inp.fsP!==1) d.p('O fator de segurança do passivo reduz apenas o empuxo de terra; a pressão da água não é reduzida.');
+  }else
   d.eqs([LX`P_a = \sigma_v\, K_a - 2c\sqrt{K_a}`,LX`P_p = \sigma_v\, K_p + 2c\sqrt{K_p}`]);
   if(inp.method==='rankine'){
     d.p('**Método de Rankine** (terreno horizontal, parede vertical e lisa):');
@@ -1984,23 +2085,31 @@ function rpCoefs(d,res,inp){
 }
 
 function rpPressures(d,res,inp,side,zref){
-  const rows=side==='A'?res.rowsA:res.rowsP;
+  const rows=side==='A'?res.rowsA:res.rowsP, W=res.water;
   const by={};rows.forEach(r=>(by[r.layer]=by[r.layer]||[]).push(r));
   const P=side==='A'?'P_a':'P_p', sg=side==='A'?'-':'+', Kn=side==='A'?'K_a':'K_p';
+  const SV=W?"\\sigma'_v":'\\sigma_v', PE=W?P+"'":P;
+  const zw=W?(side==='A'?W.zA:W.zP):null;
   Object.keys(by).forEach(k=>{
-    const [t,b]=by[k]; const dz=b.z-t.z;
-    d.h(3,`Camada ${k} — ${side==='A'?'z':'z'}${side==='P'?'p':''} de ${f2(t.z)} a ${f2(b.z)} m`);
-    d.eq(LX`\sigma_{v,\mathrm{base}} = \sigma_{v,\mathrm{topo}} + \gamma\,\Delta z = ${f2(t.sv)} + ${nn(t.g)} \cdot ${f2(dz)} = ${f2(b.sv)}\ \text{kPa}`);
-    [t,b].forEach(r=>{
-      d.eq(`${P}\\,(\\text{${r.pos}}) = \\sigma_v\\, ${Kn} ${sg} 2c\\sqrt{${Kn}} = ${f2(r.sv)} \\cdot ${N3(r.K)} ${sg} 2 \\cdot ${nn(r.c)} \\cdot \\sqrt{${N3(r.Kc)}} = ${f2(r.raw)}\\ \\text{kPa}`);
-      if(side==='A'&&r.raw<0&&r.val===0) d.note('Tensão negativa (tração): adotada nula.');
+    const L=by[k], t=L[0], b=L[L.length-1];
+    d.h(3,`Camada ${k} — z${side==='P'?'p':''} de ${f2(t.z)} a ${f2(b.z)} m`);
+    L.slice(1).forEach(r=>{
+      const sub=W&&Math.abs(r.gSeg-r.g)>1e-9;
+      d.eq(LX`${SV}(\text{${r.pos}}) = ${SV}(\text{anterior}) + ${sub?"\\gamma'":'\\gamma'}\,\Delta z = ${f2(r.svPrev)} + ${f2(r.gSeg)} \cdot ${f2(r.dz)} = ${f2(r.sv)}\ \text{kPa}`);
+      if(sub) d.note(`Abaixo do NA: $\\gamma' = \\gamma - \\gamma_w = ${nn(r.g)} - ${nn(W.gw)} = ${f2(r.gSeg)}$ kN/m³.`);
+    });
+    L.forEach(r=>{
+      d.eq(`${PE}\\,(\\text{${r.pos}}) = ${SV}\\, ${Kn} ${sg} 2c\\sqrt{${Kn}} = ${f2(r.sv)} \\cdot ${N3(r.K)} ${sg} 2 \\cdot ${nn(r.c)} \\cdot \\sqrt{${N3(r.Kc)}} = ${f2(r.raw)}\\ \\text{kPa}`);
+      if(side==='A'&&r.raw<0&&r.eff===0) d.note('Tensão negativa (tração): adotada nula.');
       if(side==='P'&&r.zeroed) d.note('Adotado $P_{p1}=0$ no nível da escavação.');
+      if(W&&r.u>1e-9) d.eq(LX`u = \gamma_w (z - z_{NA}) = ${nn(W.gw)} \cdot (${f2(r.z)} - ${f2(zw)}) = ${f2(r.u)}\ \text{kPa}\ \Rightarrow\ ${P} = ${f2(r.eff)} + ${f2(r.u)} = ${f2(r.val)}\ \text{kPa}`);
     });
   });
-  d.table({caption:side==='A'?'Resumo do empuxo ativo':'Resumo do empuxo passivo',
-    head:['Ponto',side==='A'?'z (m)':'zp (m)','σv (kPa)',`σv·K (kPa)`,'2c√K (kPa)','P calc. (kPa)','P adotado (kPa)'],
-    rows:rows.map(r=>[`${r.layer} · ${r.pos}`,f2(r.z),f2(r.sv),f2(r.t1),f2(r.t2c),f2(r.raw),f2(r.val)]),
-    cols:[{w:1.6,al:'l'},{w:1,al:'r'},{w:1,al:'r'},{w:1.1,al:'r'},{w:1.1,al:'r'},{w:1.2,al:'r'},{w:1.3,al:'r'}]});
+  const head=['Ponto',side==='A'?'z (m)':'zp (m)',W?"σ'v (kPa)":'σv (kPa)',W?"σ'v·K (kPa)":'σv·K (kPa)','2c√K (kPa)',W?"P' calc. (kPa)":'P calc. (kPa)'];
+  if(W) head.push('u (kPa)'); head.push('P adotado (kPa)');
+  d.table({caption:side==='A'?'Resumo do empuxo ativo':'Resumo do empuxo passivo',head,
+    rows:rows.map(r=>[`${r.layer} · ${r.pos}`,f2(r.z),f2(r.sv),f2(r.t1),f2(r.t2c),f2(r.raw),...(W?[f2(r.u)]:[]),f2(r.val)]),
+    cols:[{w:1.6,al:'l'},{w:1,al:'r'},{w:1,al:'r'},{w:1.1,al:'r'},{w:1.1,al:'r'},{w:1.2,al:'r'},...(W?[{w:1,al:'r'}]:[]),{w:1.3,al:'r'}]});
 }
 
 /* ---------- CORTINA ---------- */
@@ -2009,7 +2118,8 @@ function rpCortina(d,inp,res,fic,imgs){
   let s=1;
   d.h(1,`${s++}. Dados de entrada`);
   d.kv([['Altura de contenção h',`${nn(inp.H)} m`],['Ficha informada D',`${nn(inp.D)} m`],['Sobrecarga no topo q',`${nn(inp.q)} kPa`],['Sobrecarga no lado passivo qp',`${nn(inp.qP)} kPa`],
-    ['Método',inp.method==='rankine'?'Rankine':'Coulomb'],['Fator de segurança no passivo',nn(inp.fsP)],['Fator da ficha de projeto',nn(inp.fichaF)]],'Dados gerais');
+    ['Método',inp.method==='rankine'?'Rankine':'Coulomb'],['Fator de segurança no passivo',nn(inp.fsP)],['Fator da ficha de projeto',nn(inp.fichaF)],
+    ...(inp.na?[['Nível d\'água — lado ativo (a partir do topo)',`${nn(inp.na.zA)} m`],['Nível d\'água — lado passivo (abaixo da escavação)',`${nn(inp.na.zP)} m`],['Peso específico da água γw',`${nn(inp.na.gw)} kN/m³`]]:[['Nível d\'água','não considerado']])],'Dados gerais');
   rpLayers(d,inp,'cortina');
   d.h(1,`${s++}. Esquema considerado`);
   d.figure(imgs.schema,15.5,'Esquema da cortina com as cotas, camadas, sobrecarga e pontos de atuação das pressões (Pa1, Pa2A, Pa2B, Pa3, Pp1, Pp2, Ppe).');
@@ -2023,7 +2133,7 @@ function rpCortina(d,inp,res,fic,imgs){
   d.p('$z_p$ é medido a partir do nível da escavação.',{after:60});
   rpPressures(d,res,inp,'P');
   d.h(1,`${s++}. Resultantes`);
-  d.kv([['Ea (0 → h)',`${fv(res.EaH.E)} kN/m, a ${fv(res.EaH.zbar)} m do topo`],['Ea (h → h + D)',`${fv(res.EaD.E)} kN/m`],['Ea total (0 → h + D)',`${fv(res.EaT.E)} kN/m, a ${fv(res.EaT.zbar)} m do topo`],['Ep (0 → D)',`${fv(res.Ep.E)} kN/m, a ${fv(res.Ep.zbar)} m abaixo da escavação`]],'Resultantes na ficha informada D');
+  d.kv([['Ea (0 → h)',`${fv(res.EaH.E)} kN/m, a ${fv(res.EaH.zbar)} m do topo`],['Ea (h → h + D)',`${fv(res.EaD.E)} kN/m`],['Ea total (0 → h + D)',`${fv(res.EaT.E)} kN/m, a ${fv(res.EaT.zbar)} m do topo`],['Ep (0 → D)',`${fv(res.Ep.E)} kN/m, a ${fv(res.Ep.zbar)} m abaixo da escavação`],...(res.water?[['Água lado ativo Ew,a (incluída em Ea)',`${fv(res.EwA.E)} kN/m`],['Água lado passivo Ew,p (incluída em Ep)',`${fv(res.EwP.E)} kN/m`]]:[])],'Resultantes na ficha informada D');
   if(!fic.ok){ d.p('Não foi possível determinar a ficha: '+fic.warn.join(' ')); return; }
 
   d.h(1,`${s++}. Dimensionamento da ficha (cortina em balanço)`);

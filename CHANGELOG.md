@@ -2,6 +2,14 @@
 
 As etapas seguem o [roadmap.txt](roadmap.txt).
 
+## 0.7.0 · Nível d'água na cortina e cores por tipo de solo (14/12/2026)
+- Card **Nível d'água** no modo cortina: NA do lado ativo (a partir do topo), NA do lado passivo (abaixo do fundo da escavação) e γw.
+- Empuxo com tensão efetiva (γ′ = γ − γw abaixo do NA) mais a pressão da água u em cada lado; ficha, diagramas, tabelas e memória Word incluem a água.
+- O FS do passivo reduz só o empuxo de terra, não a água.
+- NA desenhado no esquema e linhas de água no gráfico de empuxos.
+- Camadas com os mesmos φ, c e γ têm a mesma cor no esquema (cortina e muro) e um quadrinho de cor na tabela de camadas.
+- Testes do nível d'água contra solução fechada e solução independente da ficha.
+
 ## 0.6.1 · Ícone do app (06/11/2026)
 - Ícone próprio da aba e do histórico do navegador (SVG embutido no `index.html`).
 

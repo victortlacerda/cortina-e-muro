@@ -207,9 +207,28 @@ ETAPA 6 - Nspt -> parametros do solo  [ ]
 [ ] Permitir editar manualmente depois
 
 ---------------------------------------------------------------------
-ETAPA 7 - Recursos adicionais  [ ]
+ETAPA 7 - Recursos adicionais  [~]
 ---------------------------------------------------------------------
-[ ] Nivel d'agua (empuxo hidrostatico, peso submerso)
+[~] Nivel d'agua (empuxo hidrostatico, peso submerso)
+    [x] Cortina: card "Nivel d'agua" com NA do lado ativo (a partir do
+        topo), NA do lado passivo (abaixo do fundo da escavacao) e gama_w
+    [x] Tensao efetiva: abaixo do NA usa gama' = gama - gama_w (o gama da
+        camada e tratado como gama saturado); ponto "NA" nas tabelas
+    [x] Pa = sigma'v.Ka - 2c.raiz(Ka) + u ; Pp = sigma'v.Kp + 2c.raiz(Kp) + u
+        com u = gama_w.(z - zNA) em cada lado
+    [x] Ficha (x', soma Mc = 0, Z, 1,2Z) com agua; FS do passivo reduz so o
+        empuxo de terra, nao a agua
+    [x] NA desenhado no esquema; linhas de agua no grafico de empuxos;
+        resultantes Ew,a e Ew,p; memoria Word com sigma'v, gama' e u
+    [ ] Muro de contencao com agua (empuxo, subpressao na base)
+    [ ] Percolacao (fluxo sob a cortina), se for necessario
+    PREMISSAS A CONFERIR COM CALCULO MANUAL DO USUARIO:
+      - agua hidrostatica dos dois lados, sem percolacao
+      - gama informado vale como gama saturado abaixo do NA (gama_w padrao 10)
+      - zona de tracao: o corte (Pa' < 0 -> 0) vale so para o empuxo de
+        terra; a agua sempre soma
+      - com "Pa1 = 0 linear" e NA dentro da 1a camada, o triangulo vai de 0
+        no topo ate o valor no NA e depois segue o trecho abaixo do NA
 [ ] Ancoragens / escoras
 [ ] Sobrecargas em faixa / lineares
 [ ] Terreno inclinado
@@ -233,6 +252,8 @@ ETAPA 9 - Backend Python (opcional)  [ ]
 ---------------------------------------------------------------------
 BANCO DE IDEIAS (nao perder)
 ---------------------------------------------------------------------
+- [x] Solos com os mesmos parametros (phi, c, gama) tem a mesma cor no
+  esquema e na tabela, mesmo com nomes diferentes (ex.: A2 e P1)
 - Tela inicial parecida com desenho esquematico manual do usuario,
   mostrando cotas e o que e considerado nos inputs
 - Perguntar ao usuario Rankine ou Coulomb

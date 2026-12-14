@@ -118,4 +118,36 @@ let bsH=E.baseStress(100,2.5,3); ok('heel kind',bsH.kind==='heel'?1:0,1); ok('he
 {const I2=E.integrate(E.sigmaPts(bsH,3),0,3); ok('heel ∫σ',I2.E,100); ok('heel ∫σx',I2.Mt,250)}
 let bsT=E.baseStress(100,0.5,3); ok('toe kind',bsT.kind==='toe'?1:0,1); ok('toe sT',bsT.sT,2*100/1.5);
 {const I2=E.integrate(E.sigmaPts(bsT,3),0,3); ok('toe ∫σ',I2.E,100); ok('toe ∫σx',I2.Mt,50)}
+
+// ---- nivel d'agua (cortina): solucao fechada, 1 camada de areia
+{
+const L=[{t:1,phi:30,c:0,g:20}];
+const iw={method:'rankine',H:4,D:4,q:0,qP:0,deltaA:0,deltaP:0,beta:0,cutTension:true,paLinear:true,pp1zero:true,
+  layersA:L,layersP:L,na:{on:true,zA:2,zP:0,gw:10}};
+const r=E.calcEmpuxos(iw), va=(pts,z)=>{for(let k=0;k<pts.length-1;k++){const a=pts[k],b=pts[k+1];if(z>=a.z&&z<=b.z&&b.z>a.z)return a.v+(b.v-a.v)*(z-a.z)/(b.z-a.z);}return NaN};
+ok('NA: Pa em z=2 (σ′=40)',va(r.ptsA,2),40/3);
+ok('NA: Pa em z=8 (σ′=100, u=60)',va(r.ptsA,8),100/3+60);
+ok('NA: Pp em zp=4 (σ′=40·3 + u=40)',va(r.ptsP,4),120+40);
+ok('NA: ponto NA nas linhas ativas',r.rowsA.filter(x=>x.pos==='NA').length,1);
+ok('NA: Ew,a',r.EwA.E,10*36/2); ok('NA: Ew,p',r.EwP.E,10*16/2);
+// Ea total = integral fechada: 0-2 triangulo; 2-8 trapezio efetivo + agua
+const EaT=0.5*2*40/3 + 6*(40/3+100/3)/2 + 0.5*60*6; ok('NA: Ea total',r.EaT.E,EaT);
+// sem agua continua igual (na:null == na.on false)
+const r0=E.calcEmpuxos({...iw,na:null}), r1=E.calcEmpuxos({...iw,na:{on:false,zA:2,zP:0,gw:10}});
+ok('NA desligado = sem NA',r0.EaT.E,r1.EaT.E); ok('sem NA: Ea=γH²Ka/2',r0.EaT.E,0.5*20*64/3);
+// NA abaixo da ponta nao muda nada
+ok('NA abaixo da ponta',E.calcEmpuxos({...iw,na:{on:true,zA:20,zP:20,gw:10}}).EaT.E,r0.EaT.E);
+// ficha com agua: equilibrio de momentos em C e FS do passivo so no solo
+const f=E.solveFicha(iw,1.5,1.2);
+ok('NA ficha: ΣMc = 0',f.resid,0,1e-6);
+const uP=z=>10*Math.max(0,z), zp=f.Z*0.5;
+const vP=(pts,z)=>{for(let k=0;k<pts.length-1;k++){const a=pts[k],b=pts[k+1];if(z>=a.z&&z<=b.z&&b.z>a.z)return a.v+(b.v-a.v)*(z-a.z)/(b.z-a.z);}};
+ok('NA ficha: FSp nao reduz a agua',vP(f.ptsP,zp),(20-10)*zp*3/1.5+uP(zp));
+// solucao independente de Z: momento em C de p_liq(z) = Pa(z) - Pp(z-h) com funcoes fechadas
+const Pa=z=>z<=2?20*z/3:(40+10*(z-2))/3+10*(z-2), Pp=zp=>zp<=0?0:(10*zp*3)/1.5+10*zp;
+const Mc=Z=>{const zc=4+Z,N=4000;let m=0;for(let i=0;i<N;i++){const z=(i+.5)*zc/N;m+=(Pa(z)-(z>4?Pp(z-4):0))*(zc-z)*zc/N;}return m;};
+let lo=0.5,hi=15;for(let i=0;i<60;i++){const mid=(lo+hi)/2;if(Mc(mid)>0)lo=mid;else hi=mid;}
+ok('NA ficha: Z = solução independente',f.Z,(lo+hi)/2,1e-4);
+console.log('  NA ficha: Z =',f.Z.toFixed(3),'x′ =',f.xp.toFixed(3),'Pa3 =',f.Pa3.toFixed(2),'Pp2 =',f.Pp2.toFixed(2));
+}
 console.log(fail?"FALHAS "+fail:"TODOS OK"); if(fail) process.exit(1);

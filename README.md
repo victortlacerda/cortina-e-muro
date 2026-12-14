@@ -22,6 +22,7 @@ Exemplos prontos para abrir estão na pasta [`exemplos/`](exemplos).
 - Ka e Kp por **Rankine** ou **Coulomb** (δ e β), por camada.
 - Tensões ativas e passivas com coesão: `Pa = σv·Ka − 2c√Ka` e `Pp = σv·Kp + 2c√Kp`.
 - Sobrecarga no topo e no lado passivo; tratamento da zona de tração.
+- Nível d'água na cortina (lado ativo e passivo): tensão efetiva com γ′ = γ − γw e pressão hidrostática u somada em cada lado.
 
 ### Cortina em balanço (sem tirantes)
 - Ficha pelo método da folha de cálculo: ponto de giro x′, equilíbrio de momentos na ponta C (E1·y1 + E2·y2 − E3·y3 = 0), Z = x + x′ e ficha de projeto = 1,2·Z (fator editável).
