@@ -60,7 +60,16 @@
   .tag2{display:inline-block;background:var(--blue-l);color:var(--blue-d);border-radius:4px;padding:0 6px;font-size:11px;margin-left:4px}
   details{margin-top:10px}
   summary{cursor:pointer;color:var(--blue-d);font-weight:600}
-  pre.mem{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;font:12px/1.55 ui-monospace,Consolas,monospace;overflow-x:auto;white-space:pre;margin:8px 0 0}
+  .memx{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 14px 10px;margin:8px 0 0;overflow-x:auto}
+  .memx math{font-family:"Cambria Math","STIX Two Math","Latin Modern Math",math;font-size:15px;math-style:normal}
+  .memx .msec{font-weight:600;color:var(--blue-d);margin:12px 0 4px;font-size:13px}
+  .memx .mr{display:grid;grid-template-columns:120px 1fr;gap:2px 14px;padding:7px 0;border-top:1px dashed var(--line);align-items:start}
+  .memx .ml{font-size:12px;color:var(--blue-d);font-weight:600;padding-top:3px}
+  .memx .ml small{display:block;color:var(--muted);font-weight:400}
+  .memx .me>div{margin:3px 0;white-space:nowrap}
+  .memx .mnum{color:var(--blue-d);font-weight:600;font-size:12px}
+  .memx .mres{color:var(--blue)}
+  .memx .mobs{font-size:12px;color:var(--muted);margin-left:6px}
   .tabs{display:flex;gap:4px;margin:-4px 0 14px;border-bottom:2px solid var(--blue-m);flex-wrap:wrap}
   .tabs button{border:0;border-radius:6px 6px 0 0;background:transparent;padding:8px 14px;color:var(--muted);font-weight:600}
   .tabs button:hover{background:var(--blue-l);color:var(--blue-d)}
@@ -926,6 +935,8 @@ function parseMath(src){
   }
   function atom(){
     let base=atomNoScript();
+    // linha (x', \sigma'_v): a plica fica junto da base, antes do indice
+    if(peek()&&peek().k==='ch'&&peek().v==="'"&&!(base.t==='r'&&base.v==='′')){const g=[base];while(peek()&&peek().k==='ch'&&peek().v==="'"){p++;g.push({t:'r',v:'′',op:true});}base={t:'grp',g};}
     let sub=null,sup=null;
     while(peek()&&(peek().k==='_'||peek().k==='^')){
       const k=peek().k;p++;
@@ -1009,6 +1020,52 @@ function emit(n){
   return '';
 }
 function omml(latex){return emitSeq(parseMath(latex));}
+
+/* ---------------- LaTeX -> MathML (memória na tela; o navegador desenha a fórmula, sem internet) ---------------- */
+function mmlSeq(nodes){
+  return nodes.map((n,i)=>{
+    const pv=nodes[i-1];
+    // sinal unario (inicio, depois de "=", "(" ou outro operador): sem espaco de operador binario
+    if(n.t==='r'&&n.op&&(n.v==='−'||n.v==='+')&&(!pv||(pv.t==='r'&&pv.op&&/^[=+−×⋅(\[≈⇒→≤≥±,:]$/.test(pv.v))))
+      return `<mo form="prefix" lspace="0" rspace="0">${n.v}</mo>`;
+    return mmlNode(n);
+  }).join('');
+}
+function mmlNode(n){
+  const row=g=>g.length===1?mmlNode(g[0]):`<mrow>${mmlSeq(g)}</mrow>`;
+  switch(n.t){
+    case 'r':{
+      const v=n.v;
+      if(n.nor){
+        if(FUNCS.includes(v)) return `<mspace width="0.17em"/><mi>${esc(v)}</mi><mspace width="0.17em"/>`;
+        if(v==='') return '';
+        if(/^\s+$/.test(v)){const w={'\u2003':1,'\u2009':0.17,'\u2004':0.33,' ':0.33};let e=0;for(const ch of v)e+=w[ch]||0.33;return `<mspace width="${e}em"/>`;}
+        return n.bold?`<mtext mathvariant="bold" class="mres">${esc(v)}</mtext>`:`<mtext>${esc(v)}</mtext>`;
+      }
+      if(/^\d/.test(v)) return `<mn>${esc(v)}</mn>`;
+      if(n.op){
+        if('∑'===v) return `<mo largeop="false">${v}</mo>`;
+        if('′'===v) return `<mo lspace="0" rspace="0">′</mo>`;
+        if(/^[()\[\]|]$/.test(v)) return `<mo stretchy="false" lspace="0" rspace="0">${v}</mo>`;
+        if(/[αβγδεθλμπρστφωψηκνξζΔΣΩΦΓΘΛΠ∞]/.test(v)) return `<mi>${v}</mi>`;
+        return `<mo>${esc(v)}</mo>`;
+      }
+      return `<mi>${esc(v)}</mi>`;
+    }
+    case 'grp': return `<mrow>${mmlSeq(n.g)}</mrow>`;
+    case 'frac': return `<mfrac>${row(n.n)}${row(n.d)}</mfrac>`;
+    case 'rad': return n.deg?`<mroot>${row(n.b)}${row(n.deg)}</mroot>`:`<msqrt>${mmlSeq(n.b)}</msqrt>`;
+    case 'sub':{ // sigma'_v: plica em cima e indice embaixo
+      const g=n.b.length===1&&n.b[0].t==='grp'?n.b[0].g:null;
+      if(g&&g.length>1&&g[g.length-1].v==='′') return `<msubsup>${row(g.slice(0,-1))}${row(n.s)}<mo>′</mo></msubsup>`;
+      return `<msub>${row(n.b)}${row(n.s)}</msub>`;}
+    case 'sup': return `<msup>${row(n.b)}${row(n.e)}</msup>`;
+    case 'subsup': return `<msubsup>${row(n.b)}${row(n.s)}${row(n.e)}</msubsup>`;
+    case 'd': return `<mrow>${n.o?`<mo fence="true">${esc(n.o)}</mo>`:''}${mmlSeq(n.g)}${n.c?`<mo fence="true">${esc(n.c)}</mo>`:''}</mrow>`;
+  }
+  return '';
+}
+function mathml(latex,block){return `<math${block?' display="block"':''}>${mmlSeq(parseMath(latex))}</math>`;}
 
 /* ---------------- texto com $math$ e **negrito** ---------------- */
 function textRuns(s,o={}){
@@ -1133,7 +1190,7 @@ class Doc{
     return zip(files);
   }
 }
-return {Doc,omml,zip,crc32};
+return {Doc,omml,mathml,zip,crc32};
 })();
 if(typeof module!=='undefined')module.exports=DOCX;
 
@@ -1220,27 +1277,43 @@ function kTable(list,side,method){
     list.map(k=>`<tr><td>${side}${k.i+1}</td><td>${k.phi}</td><td class="hi">${f3(k.Ktot)}</td>${method==='coulomb'?`<td>${f3(k.K)}</td>`:''}<td>${f3(Math.sqrt(k.Kc))}</td></tr>`).join('')+'</tbody></table></div>';
 }
 
+/* ---- memória na tela com fórmulas (LaTeX -> MathML nativo do navegador, funciona offline) ---- */
+const MX=l=>{try{return DOCX.mathml(l,false);}catch(e){return '<code>'+escH(l)+'</code>';}};
+const memEq=(l,obs)=>`<div>${MX(l)}${obs?`<span class="mobs">${obs}</span>`:''}</div>`;
+const memSec=(t,l)=>`<div class="msec">${t}</div>${l?memEq(l):''}`;
+const memRow=(lab,sub,eqs)=>`<div class="mr"><div class="ml">${lab}${sub?`<small>${sub}</small>`:''}</div><div class="me">${eqs.join('')}</div></div>`;
+const memBox=h=>`<div class="memx">${h}</div>`;
+
 function memoria(res,inp,mode){
-  const L=[], W=res.water;
-  L.push(mode==='muro'
-    ?`MÉTODO: ${res.method==='rankine'?'Rankine':'Coulomb'}   altura total = ${f2(res.total)} m   terreno à frente a ${f2(res.H)} m do topo   Df = ${f2(res.D)} m   q = ${f2(inp.q)} kPa   qp = ${f2(inp.qP)} kPa`
-    :`MÉTODO: ${res.method==='rankine'?'Rankine':'Coulomb'}   h = ${f2(res.H)} m   D = ${f2(res.D)} m   q = ${f2(inp.q)} kPa   qp = ${f2(inp.qP)} kPa`);
-  if(W) L.push(`NÍVEL D'ÁGUA: lado ativo a ${f2(W.zA)} m do topo; lado passivo a ${f2(W.zP)} m abaixo da escavação; γw = ${f2(W.gw)} kN/m³ (abaixo do NA: γ′ = γ − γw; u = γw·(z − zNA))`);
-  const side=(rows,sg,K,P,zl)=>rows.forEach(r=>{
-    L.push(`${r.layer} ${r.pos}, ${zl} = ${f2(r.z)} m`);
-    if(r.gSeg!==undefined) L.push(`   ${W?'σ′v':'σv'} = ${f2(r.svPrev)} + ${f2(r.gSeg)}×${f2(r.dz)} = ${f2(r.sv)} kPa${W&&Math.abs(r.gSeg-r.g)>1e-9?'  (γ′ = '+f2(r.g)+' − '+f2(W.gw)+')':''}`);
-    else L.push(`   ${W?'σ′v':'σv'} = ${f2(r.sv)} kPa`);
-    L.push(`   ${P}${W?'′':''} = ${f2(r.sv)}×${f3(r.K)} ${sg} 2×${f2(r.c)}×√${f3(r.Kc)} = ${f2(r.t1)} ${sg} ${f2(r.t2c)} = ${f2(r.raw)} kPa${sg==='−'&&r.raw<0&&r.eff===0?'  → adotado 0 (tração)':''}${r.zeroed?'  → adotado 0 (Pp1 = 0)':''}`);
-    if(W) L.push(`   u = ${f2(r.u)} kPa   →   ${P} = ${f2(r.eff)} + ${f2(r.u)} = ${f2(r.val)} kPa`);
+  const W=res.water, R=String.raw;
+  let h='';
+  h+=memEq(mode==='muro'
+    ?R`\text{Método: ${res.method==='rankine'?'Rankine':'Coulomb'}}\quad H_{\text{tot}} = ${f2(res.total)}\ \text{m}\quad h_{\text{frente}} = ${f2(res.H)}\ \text{m}\quad D_f = ${f2(res.D)}\ \text{m}\quad q = ${f2(inp.q)}\ \text{kPa}\quad q_p = ${f2(inp.qP)}\ \text{kPa}`
+    :R`\text{Método: ${res.method==='rankine'?'Rankine':'Coulomb'}}\quad h = ${f2(res.H)}\ \text{m}\quad D = ${f2(res.D)}\ \text{m}\quad q = ${f2(inp.q)}\ \text{kPa}\quad q_p = ${f2(inp.qP)}\ \text{kPa}`);
+  if(W) h+=memEq(R`z_{\text{NA},a} = ${f2(W.zA)}\ \text{m}\quad z_{\text{NA},p} = ${f2(W.zP)}\ \text{m}\quad \gamma_w = ${f2(W.gw)}\ \text{kN/m³}\quad \gamma' = \gamma - \gamma_w\quad u = \gamma_w (z - z_{\text{NA}})`,
+    'nível d\'água: lado ativo a partir do topo; lado passivo abaixo da escavação');
+  const SV=W?R`\sigma'_v`:R`\sigma_v`;
+  const side=(rows,sg,Kn,P,zl)=>rows.forEach(r=>{
+    const eqs=[];
+    if(r.gSeg!==undefined){
+      const sub=W&&Math.abs(r.gSeg-r.g)>1e-9;
+      eqs.push(memEq(R`${SV} = ${f2(r.svPrev)} + ${sub?"\\gamma'":'\\gamma'}\,\Delta z = ${f2(r.svPrev)} + ${f2(r.gSeg)} \cdot ${f2(r.dz)} = ${f2(r.sv)}\ \text{kPa}`,
+        sub?`γ′ = ${f2(r.g)} − ${f2(W.gw)}`:''));
+    } else eqs.push(memEq(R`${SV} = ${f2(r.sv)}\ \text{kPa}`));
+    let obs='';
+    if(sg==='-'&&r.raw<0&&r.eff===0) obs='adotado 0 (tração)';
+    if(r.zeroed) obs='adotado 0 (Pp1 = 0)';
+    const PE=W?P+"'":P;
+    eqs.push(memEq(R`${PE} = ${SV}\,${Kn} ${sg} 2c\sqrt{${Kn}} = ${f2(r.sv)} \cdot ${f3(r.K)} ${sg} 2 \cdot ${f2(r.c)} \cdot \sqrt{${f3(r.Kc)}} = ${f2(r.t1)} ${sg} ${f2(r.t2c)} = \mathbf{${f2(r.raw)} kPa}`+(obs?R`\ \Rightarrow\ ${PE} = 0`:''),obs));
+    if(W) eqs.push(memEq(R`u = ${f2(r.u)}\ \text{kPa}\ \Rightarrow\ ${P} = ${PE} + u = ${f2(r.eff)} + ${f2(r.u)} = \mathbf{${f2(r.val)} kPa}`));
+    h+=memRow(`${r.layer} ${r.pos}`,`${zl} = ${f2(r.z)} m`,eqs);
   });
-  L.push('');
-  L.push(`LADO ATIVO  (Pa = σ${W?'′':''}v·Ka − 2c·√Ka${W?' + u':''})`);
-  side(res.rowsA,'−','Ka','Pa','z');
-  if(res.z0!==undefined) L.push(`   (Pa${W?'′':''} = 0 em z = ${f2(res.z0)} m)`);
-  L.push('');
-  L.push(`LADO PASSIVO  (Pp = σ${W?'′':''}v·Kp + 2c·√Kp${W?' + u':''})  — zp medido a partir do nível da escavação`);
-  side(res.rowsP,'+','Kp','Pp','zp');
-  return L.join('\n');
+  h+=memSec('Lado ativo',R`P_a = ${SV}\,K_a - 2c\sqrt{K_a}${W?' + u':''}`);
+  side(res.rowsA,'-','K_a','P_a','z');
+  if(res.z0!==undefined) h+=memEq(R`P_a${W?"'":''} = 0\ \text{em}\ z = ${f2(res.z0)}\ \text{m}`);
+  h+=memSec('Lado passivo — zp medido a partir do nível da escavação',R`P_p = ${SV}\,K_p + 2c\sqrt{K_p}${W?' + u':''}`);
+  side(res.rowsP,'+','K_p','P_p','zp');
+  return memBox(h);
 }
 
 function empHTML(res,inp,mode){
@@ -1251,7 +1324,7 @@ function empHTML(res,inp,mode){
   h+='<h3>Coeficientes — lado passivo</h3>'+kTable(res.kP,'P',inp.method);
   h+='<h3>Empuxo ativo por profundidade</h3>'+pressureTable(res.rowsA,'A');
   h+=(mode==='muro'?'<h3>Empuxo passivo por profundidade (a partir do terreno à frente do muro)</h3>':'<h3>Empuxo passivo por profundidade (a partir do nível da escavação)</h3>')+pressureTable(res.rowsP,'P');
-  h+=`<details><summary>Memória de cálculo passo a passo</summary><pre class="mem">${memoria(res,inp,mode).replace(/&/g,'&amp;').replace(/</g,'&lt;')}</pre></details>`;
+  h+=`<details><summary>Memória de cálculo passo a passo</summary>${memoria(res,inp,mode)}</details>`;
   return h;
 }
 
@@ -1431,13 +1504,14 @@ function renderFichaPane(inp,fic){
     <tr><td>E3 (líquido passivo, O → C)</td><td>${fv(fic.E3)}</td><td>${fv(fic.y3)}</td><td>− ${fv(fic.M3)}</td></tr>
     <tr><td><b>E1·y1 + E2·y2 − E3·y3</b></td><td></td><td></td><td class="hi">${fv(fic.resid)}</td></tr>
   </tbody></table></div>`;
-  const L=[];
-  L.push(`1) Ponto de giro:  Ppe = 0  →  x′ = ${fv(fic.xp)} m   (O em z = h + x′ = ${fv(inp.H+fic.xp)} m)`);
-  L.push(`2) Equilíbrio de momentos em C:  E1·y1 + E2·y2 − E3·y3 = 0  →  x = ${fv(fic.x)} m`);
-  L.push(`      ${fv(fic.E1)}×${fv(fic.y1)} + ${fv(fic.E2)}×${fv(fic.y2)} − ${fv(fic.E3)}×${fv(fic.y3)} = ${fv(fic.resid)}`);
-  L.push(`3) Z = x + x′ = ${fv(fic.x)} + ${fv(fic.xp)} = ${fv(fic.Z)} m`);
-  L.push(`4) Ficha de projeto = ${fv(fic.factor)} × Z = ${fv(fic.Zproj)} m   →   comprimento total = ${fv(inp.H)} + ${fv(fic.Zproj)} = ${fv(fic.L)} m`);
-  h+=`<details open><summary>Passo a passo</summary><pre class="mem">${L.join('\n')}</pre></details>`;
+  const R=String.raw;
+  h+=`<details open><summary>Passo a passo</summary>`+memBox(
+    memRow('1) Ponto de giro','',[memEq(R`P_{pe}(x') = 0\ \Rightarrow\ x' = \mathbf{${fv(fic.xp)} m}`,`O em z = h + x′ = ${fv(inp.H+fic.xp)} m`)])+
+    memRow('2) Equilíbrio de momentos em C','',[memEq(R`\sum M_C = E_1\,y_1 + E_2\,y_2 - E_3\,y_3 = 0\ \Rightarrow\ x = \mathbf{${fv(fic.x)} m}`),
+      memEq(R`${fv(fic.E1)} \cdot ${fv(fic.y1)} + ${fv(fic.E2)} \cdot ${fv(fic.y2)} - ${fv(fic.E3)} \cdot ${fv(fic.y3)} = ${fv(fic.resid)} \approx 0`)])+
+    memRow('3) Ficha teórica','',[memEq(R`Z = x + x' = ${fv(fic.x)} + ${fv(fic.xp)} = \mathbf{${fv(fic.Z)} m}`)])+
+    memRow('4) Ficha de projeto','',[memEq(R`Z_{\text{proj}} = ${fv(fic.factor)} \cdot Z = \mathbf{${fv(fic.Zproj)} m}`),
+      memEq(R`L = h + Z_{\text{proj}} = ${fv(inp.H)} + ${fv(fic.Zproj)} = \mathbf{${fv(fic.L)} m}`,'comprimento total')]))+`</details>`;
   return h;
 }
 
@@ -1572,15 +1646,17 @@ function estabHTML(inp,m){
     `<div class="note">Sapata corrida (sem fatores de forma). Sem fatores de profundidade (conservador). O passivo frontal não entra nas tensões nem na capacidade de carga.</div>`;
 
   // memoria
-  const L=[];
-  L.push(`Muro: hf = ${fv(g.hf)} m · bt = ${fv(g.bt)} · bb = ${fv(g.bb)} · hs = ${fv(g.hs)} · Lp = ${fv(g.Lp)} · Lt = ${fv(g.Lt)} · Df = ${fv(m.Df)} m  →  B = ${fv(m.B)} m, H = ${fv(m.Htot)} m`);
-  L.push('');
-  L.push(`1) Empuxo ativo (${inp.method==='rankine'?'Rankine':'Coulomb'}): Ea = ${fv(Ea.H)} kN/m a ${fv(Ea.y)} m da base → M_ov = ${fv(Ea.Mov)} kN·m/m`);
-  L.push(`2) Tombamento: ΣM_est = ${fv(tomb.Mest)} ;  FS = ${fv(tomb.Mest)} / ${fv(tomb.Mov)} = ${fsx(tomb.FS)}  (mín. ${fv(tomb.req)})`);
-  L.push(`3) Deslizamento: ${fv(desl.N)}·tan(${fv(desl.delta)}°) + ${fv(desl.Adh)} + ${fv(desl.Rp)} = ${fv(desl.Hres)} ;  FS = ${fv(desl.Hres)} / ${fv(desl.Ha)} = ${fsx(desl.FS)}  (mín. ${fv(desl.req)})`);
-  L.push(`4) Base: x_R = (${fv(base.M)} − ${fv(Ea.Mov)}) / ${fv(base.V)} = ${fv(base.xR)} m ;  e = ${fv(base.e)} m ;  σ_ponta = ${fv(base.sT)} kPa, σ_talão = ${fv(base.sH)} kPa`);
-  L.push(`5) Capacidade: B′ = ${fv(cap.Bp)} m ;  q_ult = ${fv(cap.qult)} kPa ;  FS = ${fv(cap.qult)} / ${fv(cap.sef)} = ${fsx(cap.FS)}  (mín. ${fv(cap.req)})`);
-  h+=`<details><summary>Passo a passo</summary><pre class="mem">${escH(L.join('\n'))}</pre></details>`;
+  const R=String.raw, mt0=inp.method==='rankine'?'Rankine':'Coulomb';
+  h+=`<details><summary>Passo a passo</summary>`+memBox(
+    memEq(R`h_f = ${fv(g.hf)}\quad b_t = ${fv(g.bt)}\quad b_b = ${fv(g.bb)}\quad h_s = ${fv(g.hs)}\quad L_p = ${fv(g.Lp)}\quad L_t = ${fv(g.Lt)}\quad D_f = ${fv(m.Df)}\ \text{m}\ \Rightarrow\ B = ${fv(m.B)}\ \text{m},\ H = ${fv(m.Htot)}\ \text{m}`,'geometria do muro')+
+    memRow('1) Empuxo ativo',mt0,[memEq(R`E_a = \mathbf{${fv(Ea.H)} kN/m}\quad y = ${fv(Ea.y)}\ \text{m}\ \Rightarrow\ M_{\text{ov}} = E_a\,y = ${fv(Ea.Mov)}\ \text{kN·m/m}`)])+
+    memRow('2) Tombamento',`FS mín. ${fv(tomb.req)}`,[memEq(R`FS = \frac{\sum M_{\text{est}}}{M_{\text{ov}}} = \frac{${fv(tomb.Mest)}}{${fv(tomb.Mov)}} = \mathbf{${fsx(tomb.FS)}}`)])+
+    memRow('3) Deslizamento',`FS mín. ${fv(desl.req)}`,[memEq(R`R = N\tan\delta_b + c_a L_c + E_p = ${fv(desl.N)} \cdot \tan(${fv(desl.delta)}^\circ) + ${fv(desl.Adh)} + ${fv(desl.Rp)} = ${fv(desl.Hres)}\ \text{kN/m}`),
+      memEq(R`FS = \frac{R}{E_a} = \frac{${fv(desl.Hres)}}{${fv(desl.Ha)}} = \mathbf{${fsx(desl.FS)}}`)])+
+    memRow('4) Tensões na base','',[memEq(R`x_R = \frac{\sum M - M_{\text{ov}}}{\sum V} = \frac{${fv(base.M)} - ${fv(Ea.Mov)}}{${fv(base.V)}} = ${fv(base.xR)}\ \text{m}\quad e = \frac{B}{2} - x_R = ${fv(base.e)}\ \text{m}`),
+      memEq(R`\sigma_{\text{ponta}} = \mathbf{${fv(base.sT)} kPa}\quad \sigma_{\text{talão}} = \mathbf{${fv(base.sH)} kPa}`)])+
+    memRow('5) Capacidade de carga',`FS mín. ${fv(cap.req)}`,[memEq(R`B' = B - 2|e| = ${fv(cap.Bp)}\ \text{m}\quad q_{\text{ult}} = ${fv(cap.qult)}\ \text{kPa}`),
+      memEq(R`FS = \frac{q_{\text{ult}}}{\sigma} = \frac{${fv(cap.qult)}}{${fv(cap.sef)}} = \mathbf{${fsx(cap.FS)}}`)]))+`</details>`;
   return h;
 }
 

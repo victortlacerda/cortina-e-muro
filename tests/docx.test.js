@@ -17,4 +17,8 @@ const s=z.toString('latin1');
 ['word/document.xml','word/styles.xml','[Content_Types].xml','word/_rels/document.xml.rels'].forEach(p=>ok('contem '+p,s.includes(p)));
 const om=DOCX.omml('\\frac{a}{b}+\\sqrt{x}^2');
 ok('fracao OMML',om.includes('<m:f>')); ok('raiz OMML',om.includes('<m:rad>'));
+const mm=DOCX.mathml("P_a' = \\sigma'_v K_a - 2c\\sqrt{K_a} = \\frac{1}{2} = -0,00\\ \\text{kPa}");
+ok('MathML raiz',mm.includes('<msqrt>')); ok('MathML fracao',mm.includes('<mfrac>'));
+ok('MathML plica com indice',mm.includes('<msubsup>')); ok('MathML numero com virgula',mm.includes('<mn>2</mn>')&&mm.includes('<mn>0,00</mn>'));
+ok('MathML texto',mm.includes('<mtext>kPa</mtext>'));
 console.log(fail?'FALHAS '+fail:'TODOS OK'); if(fail) process.exit(1);

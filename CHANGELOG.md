@@ -2,6 +2,11 @@
 
 As etapas seguem o [roadmap.txt](roadmap.txt).
 
+## 0.7.4 · Memória na tela com fórmulas (14/12/2026)
+- O **passo a passo** das abas Empuxos, Ficha e Estabilidade (muro) agora mostra as contas como fórmulas, no estilo LaTeX: frações, raízes, índices (σ′ᵥ, Kₐ), fórmula geral seguida da substituição numérica e do resultado em azul.
+- Cada camada/ponto vira uma linha com rótulo (ex.: "A2 topo, z = 1,50 m"); valores zerados mostram "⇒ Pa = 0" com o motivo (tração ou Pp1 = 0).
+- As fórmulas são desenhadas pelo próprio navegador (MathML), a partir do mesmo leitor de LaTeX usado na memória Word: continua em um único arquivo, sem internet e sem bibliotecas externas.
+
 ## 0.7.3 · Botão Abrir exemplo (14/12/2026)
 - Botão **Abrir exemplo** (pede confirmação): volta ao exemplo manual da cortina a qualquer momento, por exemplo depois de um **Novo projeto**.
 

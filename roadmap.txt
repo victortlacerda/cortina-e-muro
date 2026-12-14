@@ -310,6 +310,8 @@ BANCO DE IDEIAS (nao perder)
   FS do passivo, gama w, gama concreto, FS e majoracao do muro, opcoes de
   calculo) NAO sao apagados no novo projeto
 - [x] Botao "Abrir exemplo" para voltar ao exemplo manual
+- [x] Memoria passo a passo na tela formatada como LaTeX (MathML nativo,
+  offline, reaproveitando o parser LaTeX do gerador Word)
 - Tela inicial parecida com desenho esquematico manual do usuario,
   mostrando cotas e o que e considerado nos inputs
 - Perguntar ao usuario Rankine ou Coulomb
