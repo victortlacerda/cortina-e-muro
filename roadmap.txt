@@ -305,6 +305,10 @@ BANCO DE IDEIAS (nao perder)
 - [x] "Usar ficha de projeto em D": D passa a aparecer como "(de projeto)"
   no esquema, no resumo, na aba Ficha e no Word; volta a "(informada)"
   se D for digitado a mao ou se a ficha de projeto mudar e D nao a cobrir
+- [x] Botao "Novo projeto" (tudo em branco) e app abrindo sempre com o
+  exemplo manual. Premissa a confirmar: criterios (fator da ficha 1,2,
+  FS do passivo, gama w, gama concreto, FS e majoracao do muro, opcoes de
+  calculo) NAO sao apagados no novo projeto
 - Tela inicial parecida com desenho esquematico manual do usuario,
   mostrando cotas e o que e considerado nos inputs
 - Perguntar ao usuario Rankine ou Coulomb
