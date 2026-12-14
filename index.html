@@ -16,6 +16,12 @@
   header h1{font-size:18px;margin:0;color:var(--blue-d)}
   header .tag{background:var(--blue-l);color:var(--blue-d);border-radius:20px;padding:2px 10px;font-size:12px}
   header .sp{flex:1}
+  header .acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
+  header .grp{display:flex;gap:6px;flex-wrap:nowrap}
+  header .acts button{padding:6px 11px;white-space:nowrap}
+  header .dv{width:1px;height:24px;background:var(--line)}
+  @media(max-width:1600px){header .tag{display:none}}
+  @media(max-width:1120px){header .acts{width:100%;justify-content:flex-start;margin-left:0}}
   button{font:inherit;cursor:pointer;border:1px solid var(--blue);background:var(--white);color:var(--blue);border-radius:6px;padding:6px 12px}
   button:hover{background:var(--blue-l)}
   button.primary{background:var(--blue);color:#fff}
@@ -136,13 +142,20 @@
   <div class="seg modeSw" id="modeSw"><button data-md="cortina" class="on">Cortina em balanço</button><button data-md="muro">Muro de contenção</button></div>
   <span class="tag" id="modeTag">Cortina em balanço · empuxos, diagramas e ficha</span>
   <div class="sp"></div>
-  <button id="btnNew" title="Limpar os dados e começar um projeto em branco">Novo projeto</button>
-  <button id="btnEx" title="Carregar o exemplo manual da cortina (Z = 2,42 m; ficha de projeto 2,91 m)">Abrir exemplo</button>
-  <button id="btnSave">Salvar projeto</button>
-  <button id="btnLoad">Abrir projeto</button>
-  <button id="btnDocx" title="Gerar memória de cálculo em Word (.docx)">Exportar Word</button>
+  <div class="acts">
+    <div class="grp">
+      <button id="btnNew" title="Limpar os dados e começar um projeto em branco">Novo projeto</button>
+      <button id="btnEx" title="Carregar o exemplo manual da cortina (Z = 2,42 m; ficha de projeto 2,91 m)">Abrir exemplo</button>
+      <button id="btnLoad">Abrir projeto</button>
+      <button id="btnSave">Salvar projeto</button>
+    </div>
+    <span class="dv"></span>
+    <div class="grp">
+      <button id="btnDocx" title="Gerar memória de cálculo em Word (.docx)">Exportar Word</button>
+      <button class="primary" id="btnCalc" title="Ir para os resultados">Ver resultados</button>
+    </div>
+  </div>
   <input id="fileIn" type="file" accept=".json" hidden>
-  <button class="primary" id="btnCalc" title="Ir para os resultados">Ver resultados</button>
 </header>
 
 <main>

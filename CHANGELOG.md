@@ -7,6 +7,10 @@ As etapas seguem o [roadmap.txt](roadmap.txt).
 - Cada camada/ponto vira uma linha com rótulo (ex.: "A2 topo, z = 1,50 m"); valores zerados mostram "⇒ Pa = 0" com o motivo (tração ou Pp1 = 0).
 - As fórmulas são desenhadas pelo próprio navegador (MathML), a partir do mesmo leitor de LaTeX usado na memória Word: continua em um único arquivo, sem internet e sem bibliotecas externas.
 
+## 0.7.4 · Barra de botões do topo (14/12/2026)
+- Botões do topo agrupados à direita, em uma linha: arquivo (Novo projeto, Abrir exemplo, Abrir projeto, Salvar projeto) e saída (Exportar Word, Ver resultados), com um divisor entre os grupos.
+- A etiqueta de descrição do modo some em telas mais estreitas para não quebrar a linha; em telas pequenas os botões passam inteiros para a linha de baixo.
+
 ## 0.7.3 · Botão Abrir exemplo (14/12/2026)
 - Botão **Abrir exemplo** (pede confirmação): volta ao exemplo manual da cortina a qualquer momento, por exemplo depois de um **Novo projeto**.
 
