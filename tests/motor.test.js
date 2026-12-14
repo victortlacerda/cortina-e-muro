@@ -150,4 +150,43 @@ let lo=0.5,hi=15;for(let i=0;i<60;i++){const mid=(lo+hi)/2;if(Mc(mid)>0)lo=mid;e
 ok('NA ficha: Z = solução independente',f.Z,(lo+hi)/2,1e-4);
 console.log('  NA ficha: Z =',f.Z.toFixed(3),'x′ =',f.xp.toFixed(3),'Pa3 =',f.Pa3.toFixed(2),'Pp2 =',f.Pp2.toFixed(2));
 }
+
+// ---- nivel d'agua no muro: muro de gravidade retangular, solucao independente
+{
+const L=[{t:1,phi:30,c:0,g:20}];
+const iw={method:'rankine',q:0,qP:0,deltaA:0,deltaP:0,beta:0,cutTension:true,paLinear:true,pp1zero:true,fsP:1,
+  layersA:L,layersP:L,na:{on:true,zA:2,zP:0,gw:10}};
+const gg={hf:4,bt:1.5,bb:1.5,hs:0,Lp:0,Lt:0,Df:1,gc:25};
+const r=E.calcMuro(iw,gg,opt0);
+const p=z=>z<=2?20*z/3:(40+10*(z-2))/3+10*(z-2);
+let Ea=0,Mo=0;const N=20000;for(let i=0;i<N;i++){const z=(i+.5)*4/N;Ea+=p(z)*4/N;Mo+=p(z)*(4-z)*4/N;}
+ok('muro NA: Ea (solo+água)',r.Ea.H,Ea,1e-6); ok('muro NA: Ew,a',r.upl.EwA,20);
+ok('muro NA: u ponta',r.upl.uT,10); ok('muro NA: u talão',r.upl.uH,20);
+ok('muro NA: U',r.upl.U,22.5); ok('muro NA: xU',r.upl.x,1.5*(10+40)/90);
+const W=150, MU=22.5*1.5*(10+40)/90;
+ok('muro NA: FS tomb',r.tomb.FS,W*0.75/(Mo+MU),1e-6);
+ok('muro NA: N desliz.',r.desl.N,W-22.5);
+ok('muro NA: xR',r.base.xR,(W*0.75-MU-Mo)/(W-22.5),1e-6);
+ok('muro NA: q0 efetivo',r.cap.q0,10); ok('muro NA: γ no Nγ = γ′',r.cap.gN,10);
+const I=E.integrate(r.sp,0,r.B); ok('muro NA: ∫σ′ = ΣV − U',I.E,W-22.5,1e-9);
+const r0=E.calcMuro({...iw,na:null},gg,opt0), r1=E.calcMuro({...iw,na:{on:true,zA:50,zP:50,gw:10}},gg,opt0);
+ok('muro NA abaixo da base = sem NA',r1.tomb.FS,r0.tomb.FS); ok('muro sem NA: U=0',r0.upl.U,0);
+// NA abaixo da base a meia largura B'/2: gama interpolado
+const r2=E.calcMuro({...iw,na:{on:true,zA:50,zP:1+r0.cap.Bp/2,gw:10}},gg,opt0);
+ok('muro NA: γ interpolado (NA a B′/2 abaixo da base)',r2.cap.gN,15);
+}
+
+{ // muro de flexao com agua: talao e pe com subpressao (integracao numerica independente)
+const L=[{t:1,phi:30,c:0,g:20}];
+const iw={method:'rankine',q:10,qP:0,deltaA:0,deltaP:0,beta:0,cutTension:true,paLinear:true,pp1zero:true,fsP:1,
+  layersA:L,layersP:L,na:{on:true,zA:1.5,zP:0.3,gw:10}};
+const gg={hf:4,bt:0.3,bb:0.5,hs:0.5,Lp:1,Lt:2.8,Df:1,gc:25};
+const r=E.calcMuro(iw,{...gg},{...opt0,soilToe:true});
+const sg=x=>{const p=r.sp;for(let k=0;k<p.length-1;k++){if(x>=p[k].z&&x<=p[k+1].z)return p[k].v+(p[k+1].v-p[k].v)*(x-p[k].z)/(p[k+1].z-p[k].z);}return 0;};
+const uu=x=>r.upl.uT+(r.upl.uH-r.upl.uT)*x/r.B, N=20000;
+let Vt=0,Mt=0;for(let i=0;i<N;i++){const x=(i+.5)*gg.Lp/N;const s=sg(x)+uu(x)-r.toe.q;Vt+=s*gg.Lp/N;Mt+=s*(gg.Lp-x)*gg.Lp/N}
+ok('muro NA: pé V',r.toe.V,Vt,1e-6); ok('muro NA: pé M',r.toe.M,Mt,1e-6);
+const xb=gg.Lp+gg.bb;let Vh=0,Mh=0;for(let i=0;i<N;i++){const x=xb+(i+.5)*gg.Lt/N;const s=r.heel.q-sg(x)-uu(x);Vh+=s*gg.Lt/N;Mh+=s*(x-xb)*gg.Lt/N}
+ok('muro NA: talão V',r.heel.V,Vh,1e-6); ok('muro NA: talão M',r.heel.M,Mh,1e-6);
+}
 console.log(fail?"FALHAS "+fail:"TODOS OK"); if(fail) process.exit(1);

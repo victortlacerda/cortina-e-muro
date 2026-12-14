@@ -209,7 +209,7 @@ ETAPA 6 - Nspt -> parametros do solo  [ ]
 ---------------------------------------------------------------------
 ETAPA 7 - Recursos adicionais  [~]
 ---------------------------------------------------------------------
-[~] Nivel d'agua (empuxo hidrostatico, peso submerso)
+[x] Nivel d'agua (empuxo hidrostatico, peso submerso)
     [x] Cortina: card "Nivel d'agua" com NA do lado ativo (a partir do
         topo), NA do lado passivo (abaixo do fundo da escavacao) e gama_w
     [x] Tensao efetiva: abaixo do NA usa gama' = gama - gama_w (o gama da
@@ -220,7 +220,24 @@ ETAPA 7 - Recursos adicionais  [~]
         empuxo de terra, nao a agua
     [x] NA desenhado no esquema; linhas de agua no grafico de empuxos;
         resultantes Ew,a e Ew,p; memoria Word com sigma'v, gama' e u
-    [ ] Muro de contencao com agua (empuxo, subpressao na base)
+    [x] Muro de contencao com agua: NA no aterro (a partir do topo do
+        aterro) e NA a frente (abaixo do terreno frontal), mesmo card
+        - empuxo ativo no plano x = B com agua; Ea,v (Coulomb) so do solo
+        - subpressao na base linear: u ponta = gw.(Df - zNA,frente) e
+          u talao = gw.(H - zNA,aterro); U e U.xU no tombamento (momento
+          tombador), N = soma V - U no deslizamento, tensoes efetivas na base
+        - capacidade de carga: q0 = sigma'v na cota da base; gama do termo
+          Ngama = gama' se NA acima da base, interpolado ate B' abaixo dela
+        - pe e talao: reacao = tensao efetiva de contato + subpressao
+        - NA desenhado no esquema do muro; memoria Word com secao de
+          subpressao
+    PREMISSAS DO MURO COM AGUA (conferir):
+      - pesos totais (gama saturado abaixo do NA) + subpressao, sem
+        reduzir o peso do concreto por empuxo de Arquimedes
+      - agua a frente do muro entra como forca horizontal so junto com o
+        passivo frontal (se o passivo estiver desligado, ela tambem fica de
+        fora: lado da seguranca)
+      - subpressao linear entre ponta e talao (sem drenagem nem rede de fluxo)
     [ ] Percolacao (fluxo sob a cortina), se for necessario
     PREMISSAS A CONFERIR COM CALCULO MANUAL DO USUARIO:
       - agua hidrostatica dos dois lados, sem percolacao

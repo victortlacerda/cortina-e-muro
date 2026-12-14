@@ -2,6 +2,14 @@
 
 As etapas seguem o [roadmap.txt](roadmap.txt).
 
+## 0.8.0 · Nível d'água no muro de contenção (14/12/2026)
+- O card **Nível d'água** vale também no modo muro: NA no aterro (a partir do topo) e NA à frente (abaixo do terreno frontal).
+- Empuxo ativo com água; componente vertical de Coulomb só do empuxo de terra.
+- Subpressão linear na base, da ponta ao fim do talão: entra no tombamento, no deslizamento (N = ΣV − U), nas tensões efetivas da base e nos esforços do pé e do talão.
+- Capacidade de carga com q₀ efetivo e γ submerso (ou interpolado) no termo de Nγ.
+- NA desenhado no esquema do muro; memória Word com seção de subpressão.
+- Testes do muro com água contra soluções independentes.
+
 ## 0.7.4 · Memória na tela com fórmulas (14/12/2026)
 - O **passo a passo** das abas Empuxos, Ficha e Estabilidade (muro) agora mostra as contas como fórmulas, no estilo LaTeX: frações, raízes, índices (σ′ᵥ, Kₐ), fórmula geral seguida da substituição numérica e do resultado em azul.
 - Cada camada/ponto vira uma linha com rótulo (ex.: "A2 topo, z = 1,50 m"); valores zerados mostram "⇒ Pa = 0" com o motivo (tração ou Pp1 = 0).
