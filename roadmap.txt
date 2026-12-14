@@ -299,6 +299,12 @@ BANCO DE IDEIAS (nao perder)
 ---------------------------------------------------------------------
 - [x] Solos com os mesmos parametros (phi, c, gama) tem a mesma cor no
   esquema e na tabela, mesmo com nomes diferentes (ex.: A2 e P1)
+- [x] Nome do projeto (card "Projeto"): vai no nome dos arquivos
+  ("<nome> - projeto.json" e "<nome> - memoria de calculo - cortina|muro.docx")
+  e na capa do Word; sem nome usa "Projeto de contencao"
+- [x] "Usar ficha de projeto em D": D passa a aparecer como "(de projeto)"
+  no esquema, no resumo, na aba Ficha e no Word; volta a "(informada)"
+  se D for digitado a mao ou se a ficha de projeto mudar e D nao a cobrir
 - Tela inicial parecida com desenho esquematico manual do usuario,
   mostrando cotas e o que e considerado nos inputs
 - Perguntar ao usuario Rankine ou Coulomb

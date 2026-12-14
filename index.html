@@ -137,6 +137,12 @@
 <main>
   <section>
     <div class="card">
+      <h2>Projeto</h2>
+      <div class="row"><label>Nome do projeto</label><input type="text" id="projNome" placeholder="Ex.: Contenção da rua X" style="flex:1;min-width:0"></div>
+      <div class="note" style="margin-top:6px">Usado no nome dos arquivos salvos e da memória de cálculo em Word.</div>
+    </div>
+
+    <div class="card">
       <h2>Método de empuxo</h2>
       <div class="seg" id="method">
         <button data-m="rankine" class="on">Rankine</button>
@@ -1136,12 +1142,25 @@ const st={
   mode:'cortina',
   lay:{cortina:null,muro:{A:[{t:1,phi:30,c:0,g:18}],P:[{t:1,phi:28,c:10,g:18}]}},
   method:'rankine',
+  Dproj:false,   // true quando D veio do botao 'Usar ficha de projeto em D'
   layersA:[{t:1.5,phi:30,c:0,g:18},{t:1.0,phi:28,c:5,g:18},{t:3,phi:22,c:15,g:17}],
   layersP:[{t:1.5,phi:30,c:0,g:18},{t:3,phi:28,c:10,g:18}]
 };
 const $=id=>document.getElementById(id);
 const num=(id,d)=>{const v=parseFloat($(id).value);return isFinite(v)?v:d};
 const f2=v=>v.toFixed(2).replace('.',',');
+// D e a ficha de projeto? (botao usado e D ainda cobre a ficha de projeto atual, arredondada a 5 cm)
+function dIsProj(D,fic){ return !!(st.Dproj&&fic&&fic.ok&&D>=fic.Zproj-1e-6&&D-fic.Zproj<0.0501); }
+function dLabel(D,fic){ return dIsProj(D,fic)?'de projeto':'informada'; }
+// nome do projeto e nomes padrao de arquivo
+function projNome(){ return ($('projNome').value||'').trim(); }
+function nomeArq(s){ return (s||'').normalize('NFC').replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim().replace(/^[ .]+|[ .]+$/g,''); }
+function baseArq(){ return nomeArq(projNome())||'Projeto de contenção'; }
+function setProjNome(v){
+  $('projNome').value=v||'';
+  document.title=(v?v+' · ':'')+'Contenções';
+  try{ const i=JSON.parse(localStorage.getItem('rpInfo')||'{}'); i.proj=v||''; localStorage.setItem('rpInfo',JSON.stringify(i)); }catch(e){}
+}
 
 function tableRows(side){
   const L=side==='A'?st.layersA:st.layersP;
@@ -1388,7 +1407,9 @@ function renderFichaPane(inp,fic){
     ${stat('Mmax',fv(Math.abs(pf.Mmax)),`kN·m/m em z = ${fv(pf.zMmax)} m`)}
   </div>`;
   const diff=inp.D-fic.Zproj;
-  h+=Math.abs(diff)<0.026
+  h+=dIsProj(inp.D,fic)
+    ?`<div class="note" style="margin:10px 0">Ficha D de projeto: ${fv(inp.D)} m (${fv(fic.factor)}·Z = ${fv(fic.Zproj)} m, arredondada para cima a cada 5 cm).</div>`
+    :Math.abs(diff)<0.026
     ?`<div class="note" style="margin:10px 0">A ficha D informada (${fv(inp.D)} m) já é a ficha de projeto.</div>`
     :`<div class="note" style="margin:10px 0">Ficha D informada: ${fv(inp.D)} m ${diff<0?'(<b>menor</b> que a de projeto)':'(maior que a de projeto)'}. <button data-used="1" style="margin-left:6px">Usar ficha de projeto em D</button></div>`;
   const fs=fic.FSp!==1?` (passivo já dividido por FS = ${fv(fic.FSp)})`:'';
@@ -1892,7 +1913,7 @@ function draw(){
     <line x1="${dx-8}" y1="${y1}" x2="${dx+8}" y2="${y1}" stroke="${color}"/><line x1="${dx-8}" y1="${y2}" x2="${dx+8}" y2="${y2}" stroke="${color}"/>
     <text x="${dx-12}" y="${(y1+y2)/2}" font-size="13" fill="${color}" font-weight="700" text-anchor="middle" transform="rotate(-90 ${dx-12} ${(y1+y2)/2})">${label}</text>`;
   o+=dim(y0,yE,`h = ${f2(H)} m`,'#1b2a41');
-  o+=dim(yE,yE+D*s,`D = ${f2(D)} m (informada)`,'#154ea8');
+  o+=dim(yE,yE+D*s,`D = ${f2(D)} m (${dLabel(D,fic)})`,'#154ea8');
   // legendas
   o+=`<text x="${xl}" y="${yB+16}" font-size="12" fill="#6b7c93">Escavação · lado passivo</text>`;
   o+=`<text x="${xr}" y="${yB+16}" font-size="12" fill="#6b7c93" text-anchor="end">Solo contido · lado ativo</text>`;
@@ -1906,7 +1927,7 @@ function draw(){
 
   // summary
   $('sMethod').textContent=mname;
-  $('sH').textContent=f2(H)+' m'; $('sD').textContent=f2(D)+' m (informada)';
+  $('sH').textContent=f2(H)+' m'; $('sD').textContent=f2(D)+` m (${dLabel(D,window.lastFic)})`;
   $('sL').textContent=f2(total)+' m'; $('sQ').textContent=f2(q)+' kPa';
   $('sNA').textContent=st.layersA.length; $('sNP').textContent=st.layersP.length;
   // warnings
@@ -1923,6 +1944,8 @@ function refresh(){ renderTables(); update(); }
 
 document.addEventListener('input',e=>{
   const t=e.target;
+  if(t.id==='projNome'){ setProjNome(t.value); return; }
+  if(t.id==='D') st.Dproj=false;   // D digitado a mao volta a ser "informada"
   if(t.dataset.k){
     const L=t.dataset.s==='A'?st.layersA:st.layersP;
     const v=parseFloat(t.value);
@@ -1941,7 +1964,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.tab){ showTab(t.dataset.tab); return; }
   if(t.dataset.used){
     const f=window.lastFic;
-    if(f&&f.ok){ $('D').value=(Math.ceil(f.Zproj*20-1e-9)/20).toFixed(2); update(); }
+    if(f&&f.ok){ $('D').value=(Math.ceil(f.Zproj*20-1e-9)/20).toFixed(2); st.Dproj=true; update(); }
     return;
   }
   if(t.dataset.del){
@@ -1960,16 +1983,17 @@ document.addEventListener('click',e=>{
 function getState(){
   st.lay[st.mode]={A:st.layersA,P:st.layersP};
   const muro={}; MURO_IDS.forEach(k=>muro[k]=num(k,0)); MURO_CHK.forEach(k=>muro[k]=$(k).checked); muro.mCap=$('mCap').value;
-  return {versao:4,mode:st.mode,method:st.method,H:num('H',5),D:num('D',4),q:num('q',0),qP:num('qP',0),
+  return {versao:5,nome:projNome(),mode:st.mode,method:st.method,H:num('H',5),D:num('D',4),Dproj:st.Dproj,q:num('q',0),qP:num('qP',0),
     cutTension:$('cutTension').checked,paLinear:$('paLinear').checked,pp1zero:$('pp1zero').checked,
     fichaF:num('fichaF',1.2),fsP:num('fsP',1),
     na:{on:$('naOn').checked,zA:num('naA',2),zP:num('naP',0),gw:num('gw',10)},
     deltaA:num('deltaA',15),deltaP:num('deltaP',0),beta:num('beta',0),
-    layersA:st.lay.cortina.A,layersP:st.lay.cortina.P,lay:st.lay,muro,info:reportInfo()};
+    layersA:st.lay.cortina.A,layersP:st.lay.cortina.P,lay:st.lay,muro,info:Object.assign(reportInfo(),{proj:projNome()})};
 }
 $('btnSave').onclick=()=>{
   const blob=new Blob([JSON.stringify(getState(),null,2)],{type:'application/json'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='projeto-contencao.json';a.click();
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=baseArq()+' - projeto.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 };
 $('btnLoad').onclick=()=>$('fileIn').click();
 $('fileIn').onchange=ev=>{
@@ -1989,6 +2013,8 @@ $('fileIn').onchange=ev=>{
         if(d.muro.mCap) $('mCap').value=d.muro.mCap;
       }
       if(d.info){ try{ localStorage.setItem('rpInfo',JSON.stringify(d.info)); }catch(e){} }
+      setProjNome(d.nome!==undefined?d.nome:((d.info&&d.info.proj)||''));
+      st.Dproj=!!d.Dproj;
       window.curTab='emp'; applyMode();
       ['H','D','q','qP','deltaA','deltaP','beta','fichaF','fsP'].forEach(k=>{ if(d[k]!==undefined) $(k).value=d[k]; });
       if(d.cutTension!==undefined) $('cutTension').checked=d.cutTension;
@@ -2002,6 +2028,7 @@ $('fileIn').onchange=ev=>{
     }catch(err){ alert('Arquivo inválido.'); }
   };
   r.readAsText(f);
+  ev.target.value='';   // permite abrir o mesmo arquivo de novo
 };
 $('btnCalc').onclick=()=>$('results').scrollIntoView({behavior:'smooth'});
 
@@ -2117,7 +2144,7 @@ function rpCortina(d,inp,res,fic,imgs){
   const pf=window.lastPerfis;
   let s=1;
   d.h(1,`${s++}. Dados de entrada`);
-  d.kv([['Altura de contenção h',`${nn(inp.H)} m`],['Ficha informada D',`${nn(inp.D)} m`],['Sobrecarga no topo q',`${nn(inp.q)} kPa`],['Sobrecarga no lado passivo qp',`${nn(inp.qP)} kPa`],
+  d.kv([['Altura de contenção h',`${nn(inp.H)} m`],[`Ficha ${dLabel(inp.D,fic)} D`,`${nn(inp.D)} m`],['Sobrecarga no topo q',`${nn(inp.q)} kPa`],['Sobrecarga no lado passivo qp',`${nn(inp.qP)} kPa`],
     ['Método',inp.method==='rankine'?'Rankine':'Coulomb'],['Fator de segurança no passivo',nn(inp.fsP)],['Fator da ficha de projeto',nn(inp.fichaF)],
     ...(inp.na?[['Nível d\'água — lado ativo (a partir do topo)',`${nn(inp.na.zA)} m`],['Nível d\'água — lado passivo (abaixo da escavação)',`${nn(inp.na.zP)} m`],['Peso específico da água γw',`${nn(inp.na.gw)} kN/m³`]]:[['Nível d\'água','não considerado']])],'Dados gerais');
   rpLayers(d,inp,'cortina');
@@ -2133,7 +2160,7 @@ function rpCortina(d,inp,res,fic,imgs){
   d.p('$z_p$ é medido a partir do nível da escavação.',{after:60});
   rpPressures(d,res,inp,'P');
   d.h(1,`${s++}. Resultantes`);
-  d.kv([['Ea (0 → h)',`${fv(res.EaH.E)} kN/m, a ${fv(res.EaH.zbar)} m do topo`],['Ea (h → h + D)',`${fv(res.EaD.E)} kN/m`],['Ea total (0 → h + D)',`${fv(res.EaT.E)} kN/m, a ${fv(res.EaT.zbar)} m do topo`],['Ep (0 → D)',`${fv(res.Ep.E)} kN/m, a ${fv(res.Ep.zbar)} m abaixo da escavação`],...(res.water?[['Água lado ativo Ew,a (incluída em Ea)',`${fv(res.EwA.E)} kN/m`],['Água lado passivo Ew,p (incluída em Ep)',`${fv(res.EwP.E)} kN/m`]]:[])],'Resultantes na ficha informada D');
+  d.kv([['Ea (0 → h)',`${fv(res.EaH.E)} kN/m, a ${fv(res.EaH.zbar)} m do topo`],['Ea (h → h + D)',`${fv(res.EaD.E)} kN/m`],['Ea total (0 → h + D)',`${fv(res.EaT.E)} kN/m, a ${fv(res.EaT.zbar)} m do topo`],['Ep (0 → D)',`${fv(res.Ep.E)} kN/m, a ${fv(res.Ep.zbar)} m abaixo da escavação`],...(res.water?[['Água lado ativo Ew,a (incluída em Ea)',`${fv(res.EwA.E)} kN/m`],['Água lado passivo Ew,p (incluída em Ep)',`${fv(res.EwP.E)} kN/m`]]:[])],`Resultantes na ficha ${dLabel(inp.D,fic)} D`);
   if(!fic.ok){ d.p('Não foi possível determinar a ficha: '+fic.warn.join(' ')); return; }
 
   d.h(1,`${s++}. Dimensionamento da ficha (cortina em balanço)`);
@@ -2294,13 +2321,14 @@ async function exportDocx(info){
 /* ---------- botao Exportar Word ---------- */
 $('btnDocx').onclick=()=>{
   const i=reportInfo();
-  $('rpProj').value=i.proj||''; $('rpAutor').value=i.autor||''; $('rpLocal').value=i.local||''; $('rpObs').value=i.obs||'';
+  $('rpProj').value=projNome()||i.proj||''; $('rpAutor').value=i.autor||''; $('rpLocal').value=i.local||''; $('rpObs').value=i.obs||'';
   $('rpMsg').textContent=''; $('dlgDocx').showModal();
 };
 $('rpCancel').onclick=()=>$('dlgDocx').close();
 $('rpGo').onclick=async()=>{
   const info={proj:$('rpProj').value.trim(),autor:$('rpAutor').value.trim(),local:$('rpLocal').value.trim(),obs:$('rpObs').value.trim()};
   try{ localStorage.setItem('rpInfo',JSON.stringify(info)); }catch(e){}
+  setProjNome(info.proj);
   const b=$('rpGo'); b.disabled=true; $('rpMsg').textContent='Gerando documento…';
   try{
     refresh();
@@ -2308,7 +2336,7 @@ $('rpGo').onclick=async()=>{
     window.lastDocxBytes=bytes;
     const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
     const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
-    a.download='memoria-calculo-'+(st.mode==='muro'?'muro':'cortina')+'.docx'; a.click();
+    a.download=baseArq()+' - memória de cálculo - '+(st.mode==='muro'?'muro':'cortina')+'.docx'; a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),4000);
     $('dlgDocx').close();
   }catch(err){ console.error(err); $('rpMsg').textContent='Erro ao gerar o documento: '+err.message; }
@@ -2459,6 +2487,7 @@ document.addEventListener('click',e=>{
   if(svg&&svg.dataset.cid!=='big') bigOpen(svg.dataset.cid);   // clique no grafico pequeno abre ampliado
 });
 
+setProjNome(reportInfo().proj||'');
 applyMode();
 refresh();
 </script>

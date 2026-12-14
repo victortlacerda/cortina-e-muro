@@ -12,7 +12,7 @@ App de engenharia geotécnica para **empuxos de terra**, **ficha de cortina em b
 2. Abra o `index.html` no Chrome, Edge ou Firefox.
 3. Escolha o modo no topo: **Cortina em balanço** ou **Muro de contenção**.
 4. Informe o método (Rankine ou Coulomb), a geometria, as sobrecargas e as camadas de solo do lado ativo e do passivo (espessura, φ, c, γ).
-5. Os resultados atualizam na hora. Use **Salvar projeto** / **Abrir projeto** para guardar em `.json` e **Exportar Word** para gerar a memória de cálculo.
+5. Os resultados atualizam na hora. Dê um nome ao projeto no card **Projeto**: ele vai no nome dos arquivos. Use **Salvar projeto** / **Abrir projeto** para guardar em `.json` e **Exportar Word** para gerar a memória de cálculo.
 
 Exemplos prontos para abrir estão na pasta [`exemplos/`](exemplos).
 

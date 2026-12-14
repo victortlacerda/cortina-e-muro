@@ -2,6 +2,11 @@
 
 As etapas seguem o [roadmap.txt](roadmap.txt).
 
+## 0.7.1 · Nome do projeto e nomes padrão de arquivo (14/12/2026)
+- Card **Projeto** com o nome do projeto (fica salvo no navegador e no `.json`, e preenche o campo Projeto da memória Word).
+- **Salvar projeto** gera `<nome> - projeto.json`; **Exportar Word** gera `<nome> - memória de cálculo - cortina.docx` (ou `muro`). Sem nome: `Projeto de contenção`.
+- **Usar ficha de projeto em D**: a ficha D passa a aparecer como "(de projeto)" no esquema, no resumo, na aba Ficha e na memória Word. Volta a "(informada)" se D for digitado à mão ou se a ficha de projeto mudar.
+
 ## 0.7.0 · Nível d'água na cortina e cores por tipo de solo (14/12/2026)
 - Card **Nível d'água** no modo cortina: NA do lado ativo (a partir do topo), NA do lado passivo (abaixo do fundo da escavação) e γw.
 - Empuxo com tensão efetiva (γ′ = γ − γw abaixo do NA) mais a pressão da água u em cada lado; ficha, diagramas, tabelas e memória Word incluem a água.
