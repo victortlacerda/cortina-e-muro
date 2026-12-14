@@ -77,7 +77,7 @@ Para abrir o app por um link, sem baixar: em **Settings → Pages**, escolha **D
 
 ## Próximos passos
 
-Veja o [roadmap.txt](roadmap.txt). Em seguida: Etapa 6 (parâmetros do solo a partir do Nspt), Etapa 7 (nível d'água, tirantes/escoras, sobrecargas em faixa, terreno inclinado, sismo) e Etapa 8 (PDF e exportações).
+Veja o [roadmap.txt](roadmap.txt). Em seguida: Etapa 6 (parâmetros do solo a partir do Nspt), Etapa 7 (nível d'água, escoras, sobrecargas em faixa, terreno inclinado, sismo), Etapa 7.5 (módulo de cortina atirantada) e Etapa 8 (PDF e exportações).
 
 ## Aviso
 

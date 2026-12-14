@@ -229,10 +229,55 @@ ETAPA 7 - Recursos adicionais  [~]
         terra; a agua sempre soma
       - com "Pa1 = 0 linear" e NA dentro da 1a camada, o triangulo vai de 0
         no topo ate o valor no NA e depois segue o trecho abaixo do NA
-[ ] Ancoragens / escoras
+[ ] Ancoragens / escoras -> tirantes viraram modulo proprio (Etapa 7.5);
+    escoras/estroncas podem reaproveitar o mesmo motor depois
 [ ] Sobrecargas em faixa / lineares
 [ ] Terreno inclinado
 [ ] Sismo (opcional)
+
+---------------------------------------------------------------------
+ETAPA 7.5 - Modulo CORTINA ATIRANTADA  [ ]
+---------------------------------------------------------------------
+Objetivo: cortina com 1 ou mais niveis de tirantes, aproveitando o motor
+de empuxos ja existente (camadas, Rankine/Coulomb, coesao, NA).
+Interface
+[ ] Seletor de modo: Cortina em balanco | Cortina atirantada | Muro
+    (camadas e dados separados por modo, como hoje)
+[ ] Card "Tirantes": adicionar/remover niveis com profundidade, inclinacao
+    (graus), espacamento horizontal, comprimento livre e comprimento
+    ancorado (bulbo)
+[ ] Esquema dinamico com os tirantes desenhados (trecho livre e bulbo),
+    cotas de cada nivel e reacoes T1, T2...
+Calculo
+[ ] 1 nivel de tirante: metodo do apoio livre (free earth support) ->
+    ficha por soma(M) = 0 no tirante, reacao T por soma(F) = 0
+[ ] Opcao de apoio engastado (fixed earth support / viga equivalente de
+    Blum) para comparar
+[ ] Varios niveis: escolher entre envoltoria de empuxo aparente
+    (Terzaghi-Peck) e viga continua apoiada nos tirantes; reacao em cada
+    nivel e ficha abaixo do ultimo tirante
+[ ] Fases de escavacao (escavar ate abaixo do 1o tirante, protender,
+    escavar ate o proximo...) com esforcos de cada fase e envoltoria
+[ ] Diagramas de empuxo, cortante e momento com os saltos nos tirantes;
+    Mmax e Vmax por trecho
+[ ] Carga no tirante: componente horizontal por metro x espacamento /
+    cos(inclinacao) = carga de trabalho; carga de ensaio e de protensao
+[ ] Bulbo: capacidade por atrito lateral (qs informado ou estimado),
+    comprimento ancorado minimo com fator de seguranca
+[ ] Trecho livre: bulbo alem da cunha ativa (linha a 45 + phi/2 a partir
+    do ponto de momento nulo ou da ponta)
+[ ] Estabilidade global do conjunto (Kranz, opcional; pode ficar para
+    depois)
+Entregas obrigatorias (regra da Etapa 5.5)
+[ ] Memoria de calculo Word com cada nivel de tirante, fases, ficha,
+    esforcos e verificacao do bulbo
+[ ] Salvar/carregar projeto (.json) com os tirantes
+[ ] Testes contra contas independentes e um exemplo manual do usuario
+PREMISSAS A CONFIRMAR COM O USUARIO ANTES DE IMPLEMENTAR:
+  - qual metodo ele usa a mao para 1 nivel e para varios niveis
+  - fator na ficha (1,2 como na cortina em balanco?) e FS do bulbo
+  - normas de referencia (NBR 5629 para tirantes, NBR 11682)
+  - se a protensao entra como carga imposta ou so como reacao calculada
 
 ---------------------------------------------------------------------
 ETAPA 8 - Relatorio e exportacao  [ ]
