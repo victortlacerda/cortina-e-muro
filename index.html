@@ -128,6 +128,7 @@
   <span class="tag" id="modeTag">Cortina em balanço · empuxos, diagramas e ficha</span>
   <div class="sp"></div>
   <button id="btnNew" title="Limpar os dados e começar um projeto em branco">Novo projeto</button>
+  <button id="btnEx" title="Carregar o exemplo manual da cortina (Z = 2,42 m; ficha de projeto 2,91 m)">Abrir exemplo</button>
   <button id="btnSave">Salvar projeto</button>
   <button id="btnLoad">Abrir projeto</button>
   <button id="btnDocx" title="Gerar memória de cálculo em Word (.docx)">Exportar Word</button>
@@ -2050,6 +2051,10 @@ $('btnSave').onclick=()=>{
 };
 $('btnLoad').onclick=()=>$('fileIn').click();
 $('btnNew').onclick=novoProjeto;
+$('btnEx').onclick=()=>{
+  if(!confirm('Abrir o exemplo manual?\nOs dados que não foram salvos serão perdidos.')) return;
+  loadState(JSON.parse(JSON.stringify(EXEMPLO)));
+};
 $('fileIn').onchange=ev=>{
   const f=ev.target.files[0]; if(!f) return;
   const r=new FileReader();

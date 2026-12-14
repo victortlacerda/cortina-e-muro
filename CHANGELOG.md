@@ -2,6 +2,9 @@
 
 As etapas seguem o [roadmap.txt](roadmap.txt).
 
+## 0.7.3 · Botão Abrir exemplo (14/12/2026)
+- Botão **Abrir exemplo** (pede confirmação): volta ao exemplo manual da cortina a qualquer momento, por exemplo depois de um **Novo projeto**.
+
 ## 0.7.2 · Novo projeto e exemplo padrão (14/12/2026)
 - O app sempre abre com o **exemplo manual** da cortina (Z = 2,42 m; ficha de projeto 2,91 m).
 - Botão **Novo projeto** (pede confirmação): deixa em branco o nome, a geometria da cortina e do muro, as sobrecargas, δ e β, o nível d'água e as camadas (uma camada vazia de cada lado). Ficam os critérios: fator da ficha, fator de segurança (FS) do passivo, γw, γ do concreto, fatores de segurança e majoração do muro e as opções de cálculo.
